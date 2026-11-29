@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.1.0 - 2026-11-29
+
+### Features
+
+- Raise CapReachedException for a capped answer, a VPNDetectionException ([`d71c163`](https://github.com/vpndetection-io/sdk-php/commit/d71c1635f5cc98374402c9fa0108a484346cb428))
+
 ## 5.0.0 - 2026-11-29
 
 ### Breaking changes
