@@ -11,8 +11,7 @@ use VPNDetection\Internal\Model\VpnDetail as WireVpnDetail;
  * What is known about the VPN attribution.
  *
  * Every property is populated when the object is populated, empty values
- * included; the whole object is EMPTY when `isVpn` is false. `method` is
- * deprecated: no plan is answered with it since 2026-10-20, so it is null.
+ * included; the whole object is EMPTY when `isVpn` is false.
  */
 final class VpnDetail
 {
@@ -23,11 +22,6 @@ final class VpnDetail
         public readonly ?DateTimeImmutable $lastSeen = null,
         /** How strongly the attribution is supported. */
         public readonly ?string $confidence = null,
-        /**
-         * @deprecated No plan is answered with it since 2026-10-20, so it is
-         * always null; read `confidence` instead. It goes in the next major.
-         */
-        public readonly ?string $method = null,
         /**
          * The name the provider catalog gives the provider, beside the ID in
          * `provider` to key on; an empty string where the catalog names none or
@@ -41,8 +35,7 @@ final class VpnDetail
     public function isEmpty(): bool
     {
         return $this->provider === null && $this->lastSeen === null
-            && $this->confidence === null && $this->method === null
-            && $this->providerName === null;
+            && $this->confidence === null && $this->providerName === null;
     }
 
     /** @internal */
@@ -52,7 +45,6 @@ final class VpnDetail
             provider: $w->getProvider(),
             lastSeen: Dates::immutable($w->getLastSeen()),
             confidence: $w->getConfidence(),
-            method: $w->getMethod(),
             providerName: $w->getProviderName(),
         );
     }
