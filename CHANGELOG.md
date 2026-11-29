@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.0.0 - 2026-11-29
+
+### Breaking changes
+
+- Raise quota_exceeded on a capped answer, and drop trialExpired ([`906cbc1`](https://github.com/vpndetection-io/sdk-php/commit/906cbc1016799f6e7ce22fbe7c9a7761343d92e2))
+- Read is_vpn and the AS's type as null where an answer leaves them out ([`160f50e`](https://github.com/vpndetection-io/sdk-php/commit/160f50eaabf055fbb0e6959b0d8d2d7f7fe00cf5))
+- Drop VpnDetail::$method ([`76f453c`](https://github.com/vpndetection-io/sdk-php/commit/76f453c993054832f4f2be7a0105475ddef8d75e))
+- Middleware: a capped lookup is a failed lookup, logged at error level ([`cce7613`](https://github.com/vpndetection-io/sdk-php/commit/cce761356c7522e8dccd75c74ce7ae4048cb8142))
+- Re-pin the spec to 2026.11.29 and stop shipping the generated Authorization class ([`24d1b94`](https://github.com/vpndetection-io/sdk-php/commit/24d1b948673ec8338e3fddc66f6c02c50574eed6))
+
 ## 4.23.0 - 2026-11-29
 
 ### Features
