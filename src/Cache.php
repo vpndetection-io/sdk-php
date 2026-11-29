@@ -15,7 +15,7 @@ namespace VPNDetection;
  */
 final class Cache implements AnswerCache
 {
-    /** The longest an answer past a free key's full answers or a reached cap is held, in seconds. */
+    /** The longest a capped answer is held, in seconds. */
     public const REDUCED_TTL_SECONDS = 60;
 
     /** @var array<string, array{0: Result, 1: float}> */
@@ -76,14 +76,14 @@ final class Cache implements AnswerCache
     }
 
     /**
-     * How long an answer stays: the TTL, or at most a minute for one marked
-     * `trialExpired` or `capReached`, which can change as soon as the
-     * organization's full answers for the day, plan or cap do. Still cached, so a busy process
-     * does not send every repeat of an address to the API.
+     * How long an answer stays: the TTL, or at most a minute for one marked `capReached`,
+     * which can change as soon as the organization's full answers for the day, plan or cap do.
+     * Still cached, so a busy process does not send every repeat of an address to the API, and
+     * each hit raises `QuotaExceeded` again.
      */
     public static function lifeOf(Result $value, float $ttlSeconds): float
     {
-        if ($value->trialExpired === true || $value->capReached === true) {
+        if ($value->capReached === true) {
             return min($ttlSeconds, self::REDUCED_TTL_SECONDS);
         }
         return $ttlSeconds;

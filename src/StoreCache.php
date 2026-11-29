@@ -74,8 +74,8 @@ final class StoreCache implements AnswerCache
         if ($values === []) {
             return;
         }
-        // An answer past a free key's full answers or a reached cap is held a minute at most, so
-        // the store takes the answers in one call per lifetime.
+        // A capped answer is held a minute at most, so the store takes the answers in one call per
+        // lifetime.
         $byLife = [];
         foreach ($values as $ip => $result) {
             $life = max(1, (int) ceil(Cache::lifeOf($result, $this->ttlSeconds)));

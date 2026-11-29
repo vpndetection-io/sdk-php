@@ -8,7 +8,6 @@ use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use VPNDetection\Bogon;
 use VPNDetection\Client;
-use VPNDetection\HeldMembers;
 use VPNDetection\Options;
 use VPNDetection\Result;
 use VPNDetection\VPNDetectionException;
@@ -23,7 +22,7 @@ use VPNDetection\VPNDetectionException;
 final class ConformanceTest extends TestCase
 {
     /** The keys of a lookup case's `expect` that say how to read the rest. */
-    private const EXPECT_KEYS = ['ip', 'isBogon', 'present', 'absent', 'emptyPresent'];
+    private const EXPECT_KEYS = ['ip', 'isBogon', 'present', 'absent', 'emptyPresent', 'raises', 'heldAbsent'];
 
     /** The keys of a lookup case's `expect` that each give one member's whole value. */
     private const EXPECT_VALUES = [
@@ -130,8 +129,13 @@ final class ConformanceTest extends TestCase
                 $ip => ['status' => $case['status'], 'body' => self::wire('lookup', $i)],
             ]));
             $client = new Client(new Options(httpClient: $stub->client));
-            $result = $client->lookup($ip);
             $name = $case['name'];
+            $raises = $case['expect']['raises'] ?? null;
+            // A body that carries cap_reached true is a capped answer, which the call raises.
+            self::assertSame(($case['body']['cap_reached'] ?? false) === true, $raises !== null, "{$name}: raises");
+            $result = $raises === null
+                ? $client->lookup($ip)
+                : self::raised($raises, static fn (): Result => $client->lookup($ip), $name);
 
             self::assertSame($case['expect']['ip'], $result->ip, $name);
             self::assertSame($case['expect']['isBogon'], $result->isBogon, $name);
@@ -140,18 +144,23 @@ final class ConformanceTest extends TestCase
                 self::assertSame($value, $result->{self::camel($key)}, "{$name}: {$key}");
             }
             foreach ($case['expect']['absent'] ?? [] as $key) {
-                if ($key === 'is_vpn') {
-                    // Held at a plain bool: an answer without it reads false, and keeps it among
-                    // the members the wire left out, as it keeps asn.type.
-                    self::assertFalse($result->isVpn, "{$name}: an absent is_vpn reads false");
-                    self::assertArrayNotHasKey('is_vpn', $result->raw, "{$name}: is_vpn is left out of the wire answer");
-                    self::assertTrue(HeldMembers::unserved($result, 'isVpn'), "{$name}: is_vpn is a held member the wire left out");
-                    continue;
-                }
                 self::assertNull(
                     $result->{self::camel($key)},
                     "{$name}: {$key} must be ABSENT, not false",
                 );
+            }
+            // The two members an answer may leave out read as the language's absence, never `false`
+            // or an empty string, so a basics answer is told apart from a plain `false`.
+            foreach ($case['expect']['heldAbsent'] ?? [] as $path) {
+                self::assertContains($path, ['is_vpn', 'asn.type'], "{$name}: {$path} is not asserted");
+                if ($path === 'is_vpn') {
+                    self::assertNull($result->isVpn, "{$name}: an absent is_vpn reads null, not false");
+                    self::assertArrayNotHasKey('is_vpn', $result->raw, "{$name}: is_vpn is left out of the wire answer");
+                } else {
+                    self::assertNotNull($result->asn, "{$name}: asn must be present");
+                    self::assertNull($result->asn->type, "{$name}: an absent asn.type reads null, not ''");
+                    self::assertArrayNotHasKey('type', $result->raw['asn'], "{$name}: asn.type is left out of the wire answer");
+                }
             }
             foreach ($case['expect']['emptyPresent'] ?? [] as $key) {
                 $detail = $result->{self::camel($key)};
@@ -166,12 +175,6 @@ final class ConformanceTest extends TestCase
                 if (array_key_exists($key, $case['expect'])) {
                     self::assertNotNull($result->{self::camel($key)}, "{$name}: {$key} must be present");
                     $wire = self::asWire($result->{self::camel($key)});
-                    // The AS's `type` is held at a plain string, so an answer that leaves it out
-                    // reads '' and the answer's own `asn` shows it absent: leave it out of the view.
-                    if ($key === 'asn' && !array_key_exists('type', $result->raw['asn'])) {
-                        self::assertSame('', $wire['type'], "{$name}: an absent asn.type reads ''");
-                        unset($wire['type']);
-                    }
                     self::assertSame(
                         self::canonical($case['expect'][$key]),
                         self::canonical($wire),
@@ -181,6 +184,106 @@ final class ConformanceTest extends TestCase
             }
             self::assertSame($case['body'], $result->raw, "{$name}: raw is the untouched wire object");
         }
+    }
+
+    /**
+     * What a capped answer raises on the other calls that return an answer: `myIp` and a batch entry,
+     * fresh or from the cache, each the same error carrying the answer as its `result`.
+     */
+    public function testACappedAnswerRaisesFromMyIpAndFromABatchEntry(): void
+    {
+        $capped = 0;
+        foreach (self::$data['lookup'] as $i => $case) {
+            $raises = $case['expect']['raises'] ?? null;
+            if ($raises === null) {
+                continue;
+            }
+            $capped++;
+            $ip = $case['body']['ip'];
+            $name = $case['name'];
+            $body = self::wire('lookup', $i);
+
+            $stub = new Stub(['/myip' => Stub::ok($body)]);
+            $client = new Client(new Options(httpClient: $stub->client));
+            $result = self::raised($raises, static fn (): Result => $client->myIp(), "{$name}: myIp");
+            self::assertSame($ip, $result->ip, "{$name}: myIp");
+            self::assertCount(1, $stub->calls, "{$name}: myIp is never retried");
+
+            $stub = new Stub(Stub::lookups([$ip => Stub::ok($body), '1.1.1.1' => Stub::ok(['ip' => '1.1.1.1', 'is_vpn' => true])]));
+            $client = new Client(new Options(httpClient: $stub->client));
+            foreach (['fresh', 'cached'] as $how) {
+                $got = $client->lookupBatch([$ip, '1.1.1.1']);
+                self::assertSame([$ip, '1.1.1.1'], array_keys($got), "{$name}: {$how}");
+                $result = self::raised($raises, static fn (): Result|VPNDetectionException => $got[$ip], "{$name}: a {$how} batch entry");
+                self::assertSame($ip, $result->ip, "{$name}: a {$how} batch entry");
+                self::assertInstanceOf(Result::class, $got['1.1.1.1'], "{$name}: the other entry is answered");
+            }
+            self::assertCount(1, $stub->calls, "{$name}: the second batch is served from the cache");
+        }
+        self::assertGreaterThanOrEqual(2, $capped, 'the corpus has capped answers');
+    }
+
+    /**
+     * An entry answered with `cap_reached` true is that entry's error, carrying its answer, as a
+     * failing address's value is its error: the other entries are answered and the batch returns.
+     */
+    public function testACappedBatchEntryIsThatEntrysError(): void
+    {
+        $name = 'a-capped-entry-is-that-entrys-error';
+        $case = self::batchCase($name);
+        $stub = new Stub(Stub::lookups(self::served($name)));
+        $client = new Client(new Options(httpClient: $stub->client, retries: 3));
+
+        $got = $client->lookupBatch($case['input']);
+
+        self::assertSame($case['expect']['keys'], array_keys($got));
+        foreach ($case['expect']['keys'] as $key) {
+            if (!in_array($key, $case['expect']['errorKeys'], true)) {
+                self::assertInstanceOf(Result::class, $got[$key], "{$key} is answered");
+                self::assertFalse($got[$key]->capReached, "{$key} is a full answer");
+                continue;
+            }
+            $error = $got[$key];
+            self::assertInstanceOf(VPNDetectionException::class, $error, "{$key} should carry its error");
+            self::assertSame($case['expect']['errorKinds'][$key], $error->kind->value, $key);
+            self::assertSame($case['expect']['errorRetryable'][$key], $error->isRetryable(), "{$key}: retryable");
+            self::assertSame($case['expect']['errorStatus'][$key], $error->status, "{$key}: status");
+            self::assertSame($case['expect']['errorResultIp'][$key], $error->result?->ip, "{$key}: the answer is carried");
+            self::assertTrue($error->result?->capReached, "{$key}: the carried answer is the capped one");
+            self::assertNull($error->result?->isVpn, "{$key}: its is_vpn is absent");
+        }
+        self::assertCount($case['expect']['httpRequests'], $stub->calls, 'a capped entry is never retried');
+    }
+
+    /**
+     * The cache holds a capped answer at most 60 seconds, and every hit raises again: a lookup of
+     * the address within the minute sends no request, nor does a batch entry served from it.
+     */
+    public function testACappedAnswerRaisesAgainFromTheCache(): void
+    {
+        $name = 'a-capped-answer-raises-again-from-cache';
+        $case = self::batchCase($name);
+        $ip = $case['input'][0];
+        $stub = new Stub(Stub::lookups(self::served($name)));
+        $client = new Client(new Options(httpClient: $stub->client));
+        $raises = ['kind' => 'quota_exceeded', 'retryable' => false, 'status' => 200];
+
+        $before = microtime(true);
+        for ($i = 0; $i < $case['repeat']; $i++) {
+            $result = self::raised($raises, static fn (): Result => $client->lookup($ip), "{$name}: call " . ($i + 1));
+            self::assertSame($ip, $result->ip, "{$name}: call " . ($i + 1));
+        }
+        $after = microtime(true);
+        $got = $client->lookupBatch($case['input']);
+        self::raised($raises, static fn (): Result|VPNDetectionException => $got[$ip], "{$name}: the batch entry from the cache");
+
+        self::assertCount($case['expect']['httpRequests'], $stub->calls, $name);
+        self::assertTrue($case['expect']['everyCallRaises'], $name);
+        $cache = (new \ReflectionProperty(Client::class, 'cache'))->getValue($client);
+        $expires = $cache->expiry($ip);
+        self::assertNotNull($expires);
+        self::assertGreaterThan($before, $expires);
+        self::assertLessThanOrEqual($after + $case['expect']['maxTtlSeconds'], $expires, 'held a minute at most');
     }
 
     public function testA429IsClassifiedByRetryAfterNotByItsStatus(): void
@@ -415,6 +518,55 @@ final class ConformanceTest extends TestCase
                 self::assertSame($want, $got, "{$case['name']}: {$wirePath}");
             }
         }
+    }
+
+    /**
+     * Calls what a capped answer is read by, expecting the error the corpus's `raises` names, and
+     * returns the answer it carries: typed as the call's own, with the basics.
+     *
+     * @param array{kind: string, retryable: bool, status: int} $raises
+     * @param callable(): Result|VPNDetectionException $call
+     */
+    private static function raised(array $raises, callable $call, string $name): Result
+    {
+        try {
+            $answer = $call();
+        } catch (VPNDetectionException $e) {
+            $answer = $e;
+        }
+        self::assertInstanceOf(VPNDetectionException::class, $answer, "{$name}: a capped answer raises");
+        self::assertSame($raises['kind'], $answer->kind->value, "{$name}: kind");
+        self::assertSame($raises['retryable'], $answer->isRetryable(), "{$name}: retryable");
+        self::assertSame($raises['status'], $answer->status, "{$name}: status");
+        self::assertSame(
+            "the organization's lookups with every field are used; this answer has the basics",
+            $answer->getMessage(),
+            "{$name}: message",
+        );
+        self::assertInstanceOf(Result::class, $answer->result, "{$name}: the error carries the answer");
+        self::assertTrue($answer->result->capReached, "{$name}: the answer is the capped one");
+        return $answer->result;
+    }
+
+    /**
+     * What a batch case serves for each address, decoded with objects so a detail served as `{}`
+     * is not sent as `[]`.
+     *
+     * @return array<string, array<string, mixed>> Routes by address.
+     */
+    private static function served(string $name): array
+    {
+        $raw = json_decode((string) file_get_contents(__DIR__ . '/../testdata/testdata.json'), false, 512, JSON_THROW_ON_ERROR);
+        foreach ($raw->batch as $case) {
+            if ($case->name === $name) {
+                $routes = [];
+                foreach ($case->served as $ip => $body) {
+                    $routes[$ip] = Stub::ok($body);
+                }
+                return $routes;
+            }
+        }
+        self::fail("no batch fixture named {$name}");
     }
 
     private static function batchCase(string $name): array

@@ -16,6 +16,9 @@ use VPNDetection\Internal\Model\LookupResponse;
  *
  * A detail object that is present but empty (`isEmpty()`) means the flag above it
  * is false. A populated one always carries every one of its properties.
+ *
+ * An answer with `capReached` true is never returned: the lookup raises `QuotaExceeded`
+ * and carries it as the error's `result`.
  */
 final class Result
 {
@@ -23,12 +26,11 @@ final class Result
         /** The address that was looked up, normalized. */
         public readonly string $ip,
         /**
-         * Whether the address is VPN infrastructure. Absent from a free key's answer past its
-         * organization's full answers for the day, when `trialExpired` is true: it reads `false`
-         * there, which means "not in this answer", never "not a VPN", and
-         * `array_key_exists('is_vpn', $result->raw)` tells the two apart.
+         * Whether the address is VPN infrastructure. Null where the answer leaves it out, which a
+         * capped answer does: null means "not in this answer", never "not a VPN". A capped answer
+         * is raised as `QuotaExceeded` and reaches you as its `result`.
          */
-        public readonly bool $isVpn,
+        public readonly ?bool $isVpn,
         /**
          * True for reserved space (private, loopback, documentation and the
          * like), which the library answers locally without a request. A served
@@ -60,18 +62,14 @@ final class Result
         public readonly array $raw = [],
         /** Where the address is. Every answer carries it, with or without a key. */
         public readonly ?Location $location = null,
-        /** The AS announcing the address. Every answer carries it, with or without a key; its `type` is a paid plan's. */
+        /** The AS announcing the address. Every answer carries it, with or without a key; its `type` is a paid plan's, a free key's full answers' too. */
         public readonly ?Asn $asn = null,
         /**
-         * On answers to a key on the free plan only: false while its organization's lookups of the
-         * UTC day answer every field, true once those are used up and the answer has the basics,
-         * without `isVpn`.
-         */
-        public readonly ?bool $trialExpired = null,
-        /**
-         * On answers to a key on a paid plan only: false while the answer has every
-         * field, true once its organization's overage cap is reached and the answer
-         * has the basics and `isVpn`. Lookups answered past the cap are not billed.
+         * On every answer to a key, and on no other: false while the answer has every field, true
+         * once its organization's allowance is used (a free key's full lookups for the UTC day, a
+         * paid key's quota or overage cap) and the answer has the basics. A paid key's lookups
+         * answered past it are not billed. A lookup never hands you a `true` one: it raises
+         * `QuotaExceeded`, whose `result` is the answer.
          */
         public readonly ?bool $capReached = null,
         /** Whether the address is announced from many places at once. Every plan includes this. */
@@ -147,7 +145,7 @@ final class Result
     {
         return new self(
             ip: $w->getIp(),
-            isVpn: $w->getIsVpn() ?? false,
+            isVpn: $w->getIsVpn(),
             isBogon: $w->getIsBogon() ?? false,
             isHosting: $w->getIsHosting(),
             isRelay: $w->getIsRelay(),
@@ -169,7 +167,6 @@ final class Result
             raw: $raw,
             location: $w->getLocation() === null ? null : Location::fromWire($w->getLocation()),
             asn: $w->getAsn() === null ? null : Asn::fromWire($w->getAsn()),
-            trialExpired: $w->getTrialExpired(),
             capReached: $w->getCapReached(),
             isAnycast: $w->getIsAnycast(),
             isCarrier: $w->getIsCarrier(),

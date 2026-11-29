@@ -12,6 +12,10 @@ namespace VPNDetection;
  * retrying works. A spent quota carries no such header and retrying will not
  * help until the window rolls over or the limit is raised. The header is the
  * only thing that distinguishes them.
+ *
+ * `QuotaExceeded` is also what a capped answer raises, with HTTP status 200: an answer
+ * the API served with the basics because the organization's lookups with every field
+ * are used. It is never retried, and the error's `result` carries the answer.
  */
 enum ErrorKind: string
 {

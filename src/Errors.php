@@ -27,6 +27,9 @@ final class Errors
         . '|[A-Z][a-z]{5,8}, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT'
         . '|[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4})$/';
 
+    /** What a capped answer's error says, naming neither a figure nor a plan. */
+    public const CAPPED_MESSAGE = "the organization's lookups with every field are used; this answer has the basics";
+
     /**
      * @param string|null $context Replaces the body as the source of the message, for a response
      *                             whose body must NOT be read: nothing bounds the size of an object
@@ -78,6 +81,21 @@ final class Errors
     {
         return self::fromResponse(
             new Response($status, [], json_encode(['error' => $message], JSON_THROW_ON_ERROR)),
+        );
+    }
+
+    /**
+     * The failure for an answer that carries `cap_reached: true`: the organization's allowance for
+     * every field is used up and the answer has the basics, which the error carries as its
+     * `result`. Status 200 and never retried, since nothing went wrong in transit.
+     */
+    public static function capped(Result $result): VPNDetectionException
+    {
+        return new VPNDetectionException(
+            ErrorKind::QuotaExceeded,
+            self::CAPPED_MESSAGE,
+            200,
+            result: $result,
         );
     }
 

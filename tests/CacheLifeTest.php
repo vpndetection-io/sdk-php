@@ -6,23 +6,24 @@ namespace VPNDetection\Tests;
 
 use VPNDetection\Cache;
 use VPNDetection\Client;
+use VPNDetection\ErrorKind;
 use VPNDetection\Options;
+use VPNDetection\VPNDetectionException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
 /**
- * An answer past a free key's full answers for the day or a reached cap's can change as
- * soon as the organization's day, plan or cap does, so it is cached for a minute at most,
- * in memory and in a store, rather than for the client's TTL.
+ * A capped answer can change as soon as the organization's day, plan or cap does, so it is
+ * cached for a minute at most, in memory and in a store, rather than for the client's TTL, and
+ * every hit raises `QuotaExceeded` again.
  */
 final class CacheLifeTest extends TestCase
 {
     private const FLAGS = [
         '45.83.91.1' => [],
-        '45.83.91.2' => ['trial_expired' => false, 'cap_reached' => false],
-        '45.83.91.3' => ['trial_expired' => true],
-        '45.83.91.4' => ['cap_reached' => true],
+        '45.83.91.2' => ['cap_reached' => false],
+        '45.83.91.3' => ['cap_reached' => true],
     ];
 
     private static function stub(): Stub
@@ -43,9 +44,7 @@ final class CacheLifeTest extends TestCase
                 ['45.83.91.1', 3600, 3600],
                 ['45.83.91.2', 3600, 3600],
                 ['45.83.91.3', 3600, 60],
-                ['45.83.91.4', 3600, 60],
                 ['45.83.91.3', 5, 5],
-                ['45.83.91.4', 5, 5],
                 ['45.83.91.1', 5, 5],
             ] as [$ip, $ttl, $want]) {
                 $cases["$how $ip under $ttl s"] = [$how, $ip, $ttl, $want];
@@ -60,7 +59,7 @@ final class CacheLifeTest extends TestCase
         $client = new Client(new Options(cacheTtlSeconds: $ttl, httpClient: self::stub()->client));
 
         $before = microtime(true);
-        $how === 'lookup' ? $client->lookup($ip) : $client->lookupBatch([$ip, '45.83.91.1']);
+        self::ask($client, $how, $ip);
         $after = microtime(true);
 
         $cache = (new ReflectionProperty(Client::class, 'cache'))->getValue($client);
@@ -77,7 +76,7 @@ final class CacheLifeTest extends TestCase
         $store = new ArrayStore();
         $client = new Client(new Options(cacheTtlSeconds: $ttl, cacheStore: $store, httpClient: self::stub()->client));
 
-        $how === 'lookup' ? $client->lookup($ip) : $client->lookupBatch([$ip, '45.83.91.1']);
+        self::ask($client, $how, $ip);
 
         $ttls = $store->ttls;
         sort($ttls);
@@ -86,15 +85,31 @@ final class CacheLifeTest extends TestCase
         self::assertSame($expected, $ttls);
     }
 
-    public function testAReducedAnswerIsStillCachedSoARepeatSendsNothing(): void
+    /** The call, whose capped answer raises: the cache holds it all the same. */
+    private static function ask(Client $client, string $how, string $ip): void
+    {
+        try {
+            $how === 'lookup' ? $client->lookup($ip) : $client->lookupBatch([$ip, '45.83.91.1']);
+        } catch (VPNDetectionException $e) {
+            self::assertSame(ErrorKind::QuotaExceeded, $e->kind);
+        }
+    }
+
+    public function testAReducedAnswerIsStillCachedSoARepeatSendsNothingAndRaisesAgain(): void
     {
         $stub = self::stub();
         $client = new Client(new Options(httpClient: $stub->client));
 
-        $client->lookup('45.83.91.3');
-        $again = $client->lookup('45.83.91.3');
+        foreach ([1, 2] as $call) {
+            try {
+                $client->lookup('45.83.91.3');
+                self::fail("call {$call}: a capped answer raises");
+            } catch (VPNDetectionException $e) {
+                self::assertSame(ErrorKind::QuotaExceeded, $e->kind, "call {$call}");
+                self::assertTrue($e->result?->capReached, "call {$call}");
+            }
+        }
 
-        self::assertTrue($again->trialExpired);
         self::assertCount(1, $stub->calls);
     }
 }
