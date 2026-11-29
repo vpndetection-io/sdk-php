@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use VPNDetection\Bogon;
 use VPNDetection\Client;
+use VPNDetection\HeldMembers;
 use VPNDetection\Options;
 use VPNDetection\Result;
 use VPNDetection\VPNDetectionException;
@@ -139,6 +140,14 @@ final class ConformanceTest extends TestCase
                 self::assertSame($value, $result->{self::camel($key)}, "{$name}: {$key}");
             }
             foreach ($case['expect']['absent'] ?? [] as $key) {
+                if ($key === 'is_vpn') {
+                    // Held at a plain bool: an answer without it reads false, and keeps it among
+                    // the members the wire left out, as it keeps asn.type.
+                    self::assertFalse($result->isVpn, "{$name}: an absent is_vpn reads false");
+                    self::assertArrayNotHasKey('is_vpn', $result->raw, "{$name}: is_vpn is left out of the wire answer");
+                    self::assertTrue(HeldMembers::unserved($result, 'isVpn'), "{$name}: is_vpn is a held member the wire left out");
+                    continue;
+                }
                 self::assertNull(
                     $result->{self::camel($key)},
                     "{$name}: {$key} must be ABSENT, not false",

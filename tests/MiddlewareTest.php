@@ -214,7 +214,7 @@ final class MiddlewareTest extends TestCase
     }
 
     /**
-     * Unlimited leaves out the AS's `type`, which `Asn` holds at `''`, and `isBot`: a condition on
+     * The free plan leaves out the AS's `type`, which `Asn` holds at `''`, and `isBot`: a condition on
      * either is a plan gap, reported by its path, and never matches, a stored answer's included.
      * The same condition on an answer that serves them blocks.
      */
@@ -224,7 +224,7 @@ final class MiddlewareTest extends TestCase
             'asn' => 9009, 'name' => 'M247 Europe SRL', 'domain' => 'm247global.com',
             'prefix' => '146.70.116.0/24', 'country' => 'US', 'rpki_status' => 'valid',
         ];
-        $unlimited = ['ip' => self::PUBLIC_IP, 'is_vpn' => false, 'asn' => $asn];
+        $free = ['ip' => self::PUBLIC_IP, 'is_vpn' => false, 'asn' => $asn];
         $paid = ['ip' => self::PUBLIC_IP, 'is_vpn' => false, 'is_bot' => true, 'asn' => [...$asn, 'type' => 'hosting']];
         $cases = [
             'asn.type' => [['asn' => ['type' => ['hosting', 'business']]], 'blockCondition names asn.type,'],
@@ -239,7 +239,7 @@ final class MiddlewareTest extends TestCase
                     client: new Client(new Options(
                         cacheStore: $store,
                         retries: 0,
-                        httpClient: ($stored ? new Stub() : self::serving($unlimited))->client,
+                        httpClient: ($stored ? new Stub() : self::serving($free))->client,
                     )),
                     ipSelector: fn (Req $r): string => self::PUBLIC_IP,
                     blockCondition: $condition,
@@ -268,7 +268,64 @@ final class MiddlewareTest extends TestCase
             self::assertTrue($core->evaluate(new Req())?->blocked, "{$name} on an answer that serves it");
             self::assertSame([], $warnings, "{$name} on an answer that serves it");
         }
-        self::assertSame('', (self::client(self::serving($unlimited))->lookup(self::PUBLIC_IP))->asn?->type);
+        self::assertSame('', (self::client(self::serving($free))->lookup(self::PUBLIC_IP))->asn?->type);
+    }
+
+    /**
+     * A free key's answer past its organization's full answers for the day leaves out `is_vpn`,
+     * which `Result` holds at `false`: a condition on it is a plan gap, reported as `isVpn`, and
+     * never matches, a stored answer's included. The same condition on an answer that serves it
+     * blocks, and an `is_vpn` served false is a real answer, no gap.
+     */
+    public function testAnIsVpnTheAnswerLeavesOutIsReportedAsAPlanGapAndNeverMatches(): void
+    {
+        $basics = [
+            'ip' => self::PUBLIC_IP, 'is_relay' => false, 'is_tor' => false, 'trial_expired' => true,
+        ];
+        $conditions = [
+            'isVpn' => ['isVpn' => true],
+            'isVpn among others' => [['isVpn' => true], ['isTor' => true]],
+        ];
+        $store = new ArrayStore();
+        foreach ($conditions as $name => $condition) {
+            foreach ([false, true] as $stored) {
+                $warnings = [];
+                $core = self::core(new MwOptions(
+                    client: new Client(new Options(
+                        cacheStore: $store,
+                        retries: 0,
+                        httpClient: ($stored ? new Stub() : self::serving($basics))->client,
+                    )),
+                    ipSelector: fn (Req $r): string => self::PUBLIC_IP,
+                    blockCondition: $condition,
+                    onWarn: function (string $m) use (&$warnings): void {
+                        $warnings[] = $m;
+                    },
+                ));
+                $why = $name . ($stored ? ' on a stored answer' : '');
+                $lookup = $core->evaluate(new Req());
+                self::assertNull($lookup?->error, $why);
+                self::assertFalse($lookup->blocked, $why);
+                self::assertFalse($lookup->result?->isVpn, $why);
+                self::assertCount(1, $warnings, $why);
+                self::assertStringContainsString('blockCondition names isVpn,', $warnings[0], $why);
+            }
+            $store->clear();
+        }
+
+        foreach ([true, false] as $served) {
+            $warnings = [];
+            $core = self::core(new MwOptions(
+                client: self::client(self::serving([...$basics, 'is_vpn' => $served, 'trial_expired' => false])),
+                ipSelector: fn (Req $r): string => self::PUBLIC_IP,
+                blockCondition: ['isVpn' => true],
+                onWarn: function (string $m) use (&$warnings): void {
+                    $warnings[] = $m;
+                },
+            ));
+            self::assertSame($served, $core->evaluate(new Req())?->blocked, 'an is_vpn served ' . json_encode($served));
+            self::assertSame([], $warnings, 'an is_vpn served ' . json_encode($served));
+        }
     }
 
     public function testAPrivateClientAddressWarnsOnceAndNeverReachesTheNetwork(): void

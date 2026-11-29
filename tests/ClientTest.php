@@ -218,6 +218,44 @@ final class ClientTest extends TestCase
         self::assertCount(1, $stub->calls, 'a spent allowance must not be hammered');
     }
 
+    /**
+     * A lookup with no key past its address's lookups for the day is a 429 with no `Retry-After`, a
+     * lookup's and a batch's whole call alike: sent once whatever `retries` says, `quota_exceeded`,
+     * and the API's own message, which says where a free key is, reaches the caller.
+     */
+    public function testAKeylessDaySpentIsSentOnceAndKeepsTheApisMessage(): void
+    {
+        $message = 'lookups without an API key are used up for today; a free key answers on: '
+            . 'https://app.vpndetection.io/auth/signup';
+        $origin = new Origin(['spent' => $message]);
+        try {
+            $client = new Client(new Options(baseUrl: $origin->baseUrl, cache: false, retries: 3));
+
+            try {
+                $client->lookup('9.9.9.9');
+                self::fail('expected a failure');
+            } catch (VPNDetectionException $e) {
+                self::assertSame(ErrorKind::QuotaExceeded, $e->kind);
+                self::assertFalse($e->isRetryable());
+                self::assertSame(429, $e->status);
+                self::assertSame($message, $e->getMessage());
+            }
+            self::assertCount(1, $origin->requestsTo('/9.9.9.9'), 'a lookup is sent once');
+
+            $got = $client->lookupBatch(['9.9.9.8']);
+            self::assertSame(['9.9.9.8'], array_map(strval(...), array_keys($got)));
+            $entry = $got['9.9.9.8'];
+            self::assertInstanceOf(VPNDetectionException::class, $entry);
+            self::assertSame(ErrorKind::QuotaExceeded, $entry->kind);
+            self::assertFalse($entry->isRetryable());
+            self::assertSame($message, $entry->getMessage());
+            self::assertCount(1, $origin->requestsTo('/batch'), 'a batch is sent once');
+            self::assertCount(2, $origin->requests(), 'nothing else was sent');
+        } finally {
+            $origin->stop();
+        }
+    }
+
     public function testAnyOther4xxIsAClientErrorAndIsNotRetried(): void
     {
         foreach ([404, 409, 418, 451] as $status) {
@@ -722,7 +760,7 @@ final class ClientTest extends TestCase
         $stub = self::addressStub();
         $store = new ArrayStore();
         (new Client(new Options(cacheStore: $store, httpClient: $stub->client)))->lookup('9.9.9.1');
-        foreach ([['ip' => '9.9.9.1'], 'garbage', ['is_vpn' => 'no']] as $bad) {
+        foreach ([['is_vpn' => true], 'garbage', ['ip' => '9.9.9.1', 'is_vpn' => 'no']] as $bad) {
             $store->values[(string) array_key_first($store->values)] = $bad;
             self::assertSame(
                 '9.9.9.1',

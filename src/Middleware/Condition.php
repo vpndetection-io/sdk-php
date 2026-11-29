@@ -52,8 +52,10 @@ final class Condition
      * naming one can never match and the block would silently never fire. Gating is
      * per top-level member, which is why only the first path segment is checked: a
      * detail object present but empty is a real answer meaning the flag is false, not
-     * a plan gap. The AS's `type`, held at `''`, is judged by the wire answer and
-     * reported by its path (`asn.type`), since Unlimited leaves it out though it reads `''`.
+     * a plan gap. The members held at a plain type, the AS's `type` (`''`) and `isVpn`
+     * (`false`), are judged by the wire answer: the free plan leaves `type` out and a free
+     * key's answer past its day's full answers leaves out `isVpn`, though each reads a value.
+     * `type` is reported by its path (`asn.type`).
      *
      * A locally answered bogon needs no special case: it is synthesized in the widest
      * shape, so every member is present and nothing reads as missing.
@@ -71,6 +73,10 @@ final class Condition
                 }
                 if (!property_exists($result, (string) $member) || $result->{$member} === null) {
                     $missing[] = (string) $member;
+                    continue;
+                }
+                if ($member === HeldMembers::IS_VPN_PATH && HeldMembers::unserved($result, $member)) {
+                    $missing[] = $member;
                     continue;
                 }
                 if (
@@ -157,8 +163,8 @@ final class Condition
                 continue;
             }
             $path = $prefix . $member;
-            // A member held at its plain type reads '' when the answer left it out, which no
-            // term may match: it is judged by the wire answer, as absent.
+            // A member held at its plain type reads '' or false when the answer left it out, which
+            // no term may match: it is judged by the wire answer, as absent.
             $got = property_exists($value, (string) $member) && !HeldMembers::unserved($root, $path)
                 ? $value->{$member}
                 : null;

@@ -94,8 +94,7 @@ final class Staging
                 'geoname_id', 'dma_code', 'last_changed',
             ],
         ],
-        // `type` is a paid plan's: Unlimited's answer carries it until the API stops serving it, so a
-        // keyless run accepts it present or absent.
+        // `type` is a paid plan's, so a run on the free plan accepts it present or absent.
         'asn' => [
             'required' => ['asn', 'name', 'domain', 'prefix', 'country', 'rpki_status'],
             'optional' => ['type'],
@@ -258,8 +257,15 @@ final class Staging
     public static function assertShape(Result $r): void
     {
         Assert::assertIsString($r->ip);
-        Assert::assertArrayHasKey('is_vpn', $r->raw, 'is_vpn is on every plan');
+        // Every answer carries is_vpn but a free key's past its organization's full answers for the
+        // day, the one with trial_expired true; it reads false there, as not in this answer.
+        if (($r->raw['trial_expired'] ?? null) !== true) {
+            Assert::assertArrayHasKey('is_vpn', $r->raw, 'is_vpn is on every answer but a spent day\'s');
+        }
         Assert::assertIsBool($r->isVpn);
+        if (!array_key_exists('is_vpn', $r->raw)) {
+            Assert::assertFalse($r->isVpn, 'an is_vpn the answer leaves out reads false');
+        }
 
         foreach (self::MEMBERS as $name => $spec) {
             $flag = self::flagProp($name);

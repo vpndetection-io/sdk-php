@@ -23,10 +23,10 @@ final class Tiers
      * Ascending, one rung per plan tier. `widens` is what the rung promises
      * against whichever observable rung sits below it: the first paid tier
      * serves strictly more than no key; every paid plan answers the same fields,
-     * so a higher paid tier only keeps what the one under it serves. The trial
-     * rung's key is on the free plan: its answer is a paid one while its
-     * organization's trial of every field lasts, and Unlimited's after, so it
-     * promises nothing and is never the rung a later one is compared against.
+     * so a higher paid tier only keeps what the one under it serves. The free
+     * rung's key is on the free plan: its answer has every field on its organization's
+     * first lookups each UTC day and the basics after, without `is_vpn`, so it promises
+     * nothing and is never the rung a later one is compared against.
      *
      * Field COUNTS are deliberately absent. Pinning "starter answers seven
      * fields" turns a pricing change into a red SDK build; the relation between
@@ -36,7 +36,7 @@ final class Tiers
      */
     public const RUNGS = [
         ['tier' => 'unauth', 'secret' => null, 'widens' => false],
-        ['tier' => 'trial', 'secret' => 'VPNDETECTION_STAGING_KEY_FREE', 'widens' => false],
+        ['tier' => 'free', 'secret' => 'VPNDETECTION_STAGING_KEY_FREE', 'widens' => false],
         ['tier' => 'starter', 'secret' => 'VPNDETECTION_STAGING_KEY_STARTER', 'widens' => true],
         ['tier' => 'scale', 'secret' => 'VPNDETECTION_STAGING_KEY_SCALE', 'widens' => false],
         ['tier' => 'max', 'secret' => 'VPNDETECTION_STAGING_KEY_MAX', 'widens' => false],
@@ -49,11 +49,12 @@ final class Tiers
     }
 
     /**
-     * A key on the free plan, with its trial of every field.
+     * A key on the free plan: every field on its organization's first lookups each UTC
+     * day, the basics after.
      *
      * @return array{tier: string, secret: string|null, widens: bool}
      */
-    public static function trial(): array
+    public static function free(): array
     {
         return self::RUNGS[1];
     }

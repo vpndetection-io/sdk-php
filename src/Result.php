@@ -22,7 +22,12 @@ final class Result
     public function __construct(
         /** The address that was looked up, normalized. */
         public readonly string $ip,
-        /** Whether the address is VPN infrastructure. Every plan includes this. */
+        /**
+         * Whether the address is VPN infrastructure. Absent from a free key's answer past its
+         * organization's full answers for the day, when `trialExpired` is true: it reads `false`
+         * there, which means "not in this answer", never "not a VPN", and
+         * `array_key_exists('is_vpn', $result->raw)` tells the two apart.
+         */
         public readonly bool $isVpn,
         /**
          * True for reserved space (private, loopback, documentation and the
@@ -58,14 +63,15 @@ final class Result
         /** The AS announcing the address. Every answer carries it, with or without a key; its `type` is a paid plan's. */
         public readonly ?Asn $asn = null,
         /**
-         * On answers to a key on the free plan only: false while its organization's
-         * trial of every field lasts, true once the answer has Unlimited's.
+         * On answers to a key on the free plan only: false while its organization's lookups of the
+         * UTC day answer every field, true once those are used up and the answer has the basics,
+         * without `isVpn`.
          */
         public readonly ?bool $trialExpired = null,
         /**
          * On answers to a key on a paid plan only: false while the answer has every
          * field, true once its organization's overage cap is reached and the answer
-         * has Unlimited's. Lookups answered past the cap are not billed.
+         * has the basics and `isVpn`. Lookups answered past the cap are not billed.
          */
         public readonly ?bool $capReached = null,
         /** Whether the address is announced from many places at once. Every plan includes this. */
@@ -141,7 +147,7 @@ final class Result
     {
         return new self(
             ip: $w->getIp(),
-            isVpn: $w->getIsVpn(),
+            isVpn: $w->getIsVpn() ?? false,
             isBogon: $w->getIsBogon() ?? false,
             isHosting: $w->getIsHosting(),
             isRelay: $w->getIsRelay(),

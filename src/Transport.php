@@ -351,14 +351,17 @@ final class Transport
     }
 
     /**
-     * The AS's `type` the answer serves as null, as an unmet requirement: the generated model
-     * reads a null member as absent, which it refused while the spec required `type`, and the
-     * spec lets an answer leave it out.
+     * A member the answer serves as null that its public type holds at a plain one, as an unmet
+     * requirement: the generated model reads a null member as absent, which it refused while the
+     * spec required `is_vpn` and `type`, and the spec lets an answer leave each out.
      */
     private static function nullHeldMember(mixed $decoded, string $class): ?string
     {
         if ($class !== LookupResponse::class || !$decoded instanceof \stdClass) {
             return null;
+        }
+        if (property_exists($decoded, HeldMembers::IS_VPN) && $decoded->{HeldMembers::IS_VPN} === null) {
+            return sprintf("an answer that breaks the spec ('%s' can't be null)", HeldMembers::IS_VPN);
         }
         $asn = $decoded->asn ?? null;
         if ($asn instanceof \stdClass && property_exists($asn, HeldMembers::ASN) && $asn->{HeldMembers::ASN} === null) {

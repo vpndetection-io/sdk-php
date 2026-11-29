@@ -22,6 +22,16 @@ file_put_contents(
     FILE_APPEND,
 );
 
+// A lookup with no key past its address's lookups for the day: a 429 with no
+// Retry-After, whatever the call, so a test can count how often it was sent.
+$spent = getenv('ORIGIN_SPENT');
+if ($spent !== false) {
+    http_response_code(429);
+    header('Content-Type: application/json');
+    echo json_encode(['error' => $spent]);
+    exit;
+}
+
 // An API call that sends its headers and the start of a body, then nothing: a
 // deadline that stopped the clock at the headers would never fire here.
 $stall = getenv('ORIGIN_STALL_SECONDS');

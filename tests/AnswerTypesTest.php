@@ -286,7 +286,7 @@ final class AnswerTypesTest extends TestCase
     }
 
     /**
-     * Unlimited's answer leaves out the AS's `type`: it reads `''`, the plain string the public type
+     * The free plan's answer leaves out the AS's `type`: it reads `''`, the plain string the public type
      * keeps until the next major, and the answer's own `raw` shows it absent, a stored copy's too.
      */
     public function testAnAnswerWithoutTheAsnTypeReadsItEmptyAndShowsItAbsent(): void
@@ -329,6 +329,84 @@ final class AnswerTypesTest extends TestCase
         $cached = $again->lookup('9.9.9.1');
         self::assertSame('', $cached->asn?->type, 'a stored answer reads the same');
         self::assertArrayNotHasKey('type', $cached->raw['asn'], 'and still shows the type absent');
+    }
+
+    /**
+     * A free key's answer past its organization's full answers for the day leaves out `is_vpn`:
+     * the lookup, `myIp` and each batch entry read it, as `false` (the plain bool the public type
+     * keeps until the next major), and `raw` shows it absent, a stored copy's too. One served is
+     * read as served, and one served as null or of another type is still refused.
+     */
+    public function testAnAnswerWithoutIsVpnReadsItFalseAndShowsItAbsent(): void
+    {
+        $basics = static fn (string $ip): array => [
+            'ip' => $ip,
+            'is_relay' => false,
+            'is_tor' => false,
+            'asn' => array_diff_key(self::ASN, ['type' => 1]),
+            'trial_expired' => true,
+        ];
+        $stub = new Stub([
+            '/9.9.9.1' => Stub::ok($basics('9.9.9.1')),
+            '/9.9.9.2' => Stub::ok(['ip' => '9.9.9.2', 'is_vpn' => true]),
+            '/9.9.9.3' => Stub::ok(['ip' => '9.9.9.3', 'is_vpn' => false]),
+            '/myip' => Stub::ok($basics('9.9.9.7')),
+            '/batch' => Stub::ok([
+                'results' => [
+                    '9.9.9.4' => $basics('9.9.9.4'),
+                    '9.9.9.5' => ['ip' => '9.9.9.5', 'is_vpn' => true],
+                ],
+                'errors' => new \stdClass(),
+            ]),
+        ]);
+        $store = new ArrayStore();
+        $client = new Client(new Options(cacheStore: $store, httpClient: $stub->client));
+
+        $batch = $client->lookupBatch(['9.9.9.4', '9.9.9.5']);
+        foreach ([$client->lookup('9.9.9.1'), $client->myIp(), $batch['9.9.9.4']] as $i => $result) {
+            self::assertInstanceOf(Result::class, $result, "answer {$i}");
+            self::assertFalse($result->isVpn, "answer {$i}: is_vpn reads false");
+            self::assertArrayNotHasKey('is_vpn', $result->raw, "answer {$i}");
+            self::assertTrue($result->trialExpired, "answer {$i}");
+            self::assertSame('Cloudflare, Inc.', $result->asn?->name, "answer {$i}");
+        }
+        foreach ([$client->lookup('9.9.9.2'), $batch['9.9.9.5']] as $i => $result) {
+            self::assertInstanceOf(Result::class, $result, "served {$i}");
+            self::assertTrue($result->isVpn, "served {$i}: is_vpn reads as served");
+            self::assertTrue($result->raw['is_vpn'], "served {$i}");
+        }
+        $served = $client->lookup('9.9.9.3');
+        self::assertFalse($served->isVpn);
+        self::assertArrayHasKey('is_vpn', $served->raw, 'an is_vpn served false is present');
+        self::assertCount(5, $stub->calls, 'each read at once, never retried');
+
+        $again = new Client(new Options(cacheStore: $store, httpClient: (new Stub())->client));
+        $cached = $again->lookup('9.9.9.1');
+        self::assertFalse($cached->isVpn, 'a stored answer reads the same');
+        self::assertArrayNotHasKey('is_vpn', $cached->raw, 'and still shows is_vpn absent');
+    }
+
+    public function testAnIsVpnServedAsNullOrOfAnotherTypeIsStillRefusedInABatchEntry(): void
+    {
+        $stub = new Stub(['/batch' => Stub::ok([
+            'results' => [
+                '9.9.9.1' => ['ip' => '9.9.9.1', 'is_vpn' => null],
+                '9.9.9.2' => ['ip' => '9.9.9.2', 'is_vpn' => 0],
+                '9.9.9.3' => ['ip' => '9.9.9.3'],
+            ],
+            'errors' => new \stdClass(),
+        ])]);
+        $client = new Client(new Options(cache: false, httpClient: $stub->client));
+
+        $answers = $client->lookupBatch(['9.9.9.1', '9.9.9.2', '9.9.9.3']);
+
+        foreach (['9.9.9.1', '9.9.9.2'] as $ip) {
+            self::assertInstanceOf(VPNDetectionException::class, $answers[$ip], $ip);
+            self::assertSame(ErrorKind::ServerError, $answers[$ip]->kind, $ip);
+        }
+        self::assertInstanceOf(Result::class, $answers['9.9.9.3']);
+        self::assertFalse($answers['9.9.9.3']->isVpn);
+        self::assertCount(1, $stub->calls, 'an entry is never retried on its own');
     }
 
     public function testABatchEntryOfTheWrongTypeFailsThatAddressAlone(): void

@@ -31,7 +31,7 @@ final class Origin
 
     /**
      * @param array{blobBytes?: int, storageStatus?: int, dieAfterBytes?: int, failFirst?: int,
-     *     stallSeconds?: int, trickleMs?: int} $options
+     *     stallSeconds?: int, trickleMs?: int, spent?: string} $options
      */
     public function __construct(array $options = [])
     {
@@ -56,6 +56,9 @@ final class Origin
         }
         if (isset($options['trickleMs'])) {
             $env['ORIGIN_TRICKLE_MS'] = (string) $options['trickleMs'];
+        }
+        if (isset($options['spent'])) {
+            $env['ORIGIN_SPENT'] = $options['spent'];
         }
 
         $command = [

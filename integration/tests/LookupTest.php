@@ -52,12 +52,19 @@ final class LookupTest extends TestCase
 
         $below = null;
         foreach (Tiers::observable() as $rung) {
-            // trial_expired marks a trial key's answers, and no other: it is not a
+            // trial_expired marks a free key's answers, and no other: it is not a
             // field a tier serves.
-            $fields = array_values(array_diff(array_keys(Staging::answerFor($rung)['result']->raw), ['trial_expired']));
+            $raw = Staging::answerFor($rung)['result']->raw;
+            $fields = array_values(array_diff(array_keys($raw), ['trial_expired']));
+            // A free key's answer past its organization's full answers for the day lacks is_vpn,
+            // which every other answer carries: the one member it may drop.
+            $leftOut = ($raw['trial_expired'] ?? null) === true ? ['is_vpn'] : [];
             print "{$rung['tier']}: " . count($fields) . " fields\n";
             if ($below !== null) {
                 foreach ($below['fields'] as $field) {
+                    if (in_array($field, $leftOut, true)) {
+                        continue;
+                    }
                     self::assertContains($field, $fields, "{$rung['tier']} drops a field {$below['tier']} serves");
                 }
                 // Without this a run whose keys all resolved to one plan would
@@ -70,34 +77,40 @@ final class LookupTest extends TestCase
                     );
                 }
             }
-            if ($rung['tier'] !== 'trial') {
+            if ($rung['tier'] !== 'free') {
                 $below = ['tier' => $rung['tier'], 'fields' => $fields];
             }
         }
     }
 
-    public function testAFreePlanKeysAnswerIsAPaidOneOrUnlimitedsAndSaysWhich(): void
+    public function testAFreePlanKeysAnswerHasEveryFieldOrTheBasicsAndSaysWhich(): void
     {
-        $reason = Tiers::skipFor(Tiers::trial());
+        $reason = Tiers::skipFor(Tiers::free());
         if ($reason !== null) {
             self::markTestSkipped($reason);
         }
-        $raw = Staging::answerFor(Tiers::trial())['result']->raw;
+        $result = Staging::answerFor(Tiers::free())['result'];
+        $raw = $result->raw;
 
         self::assertIsBool($raw['trial_expired'] ?? null, 'a free-plan key answers trial_expired');
-        // While the organization's trial lasts its lookups are answered in full,
-        // and after it as Unlimited's: which a run sees depends on the trial.
+        // While the organization's lookups of the UTC day are answered in full they carry every
+        // field, and after them the basics: which a run sees depends on the day's count.
         self::assertSame(!$raw['trial_expired'], array_key_exists('is_hosting', $raw));
+        // is_vpn is on every answer but the basics, where it reads false as not in this answer.
+        if (!$raw['trial_expired']) {
+            self::assertArrayHasKey('is_vpn', $raw, 'a full answer carries is_vpn');
+        }
+        self::assertSame($raw['is_vpn'] ?? false, $result->isVpn);
     }
 
     public function testAFreePlanKeysBatchOfTwoIsRefusedAsABadRequestOnce(): void
     {
-        $reason = Tiers::skipFor(Tiers::trial());
+        $reason = Tiers::skipFor(Tiers::free());
         if ($reason !== null) {
             self::markTestSkipped($reason);
         }
         $paths = [];
-        $client = Staging::clientFor(Tiers::trial(), static function (array $fact) use (&$paths): void {
+        $client = Staging::clientFor(Tiers::free(), static function (array $fact) use (&$paths): void {
             $paths[] = $fact['path'];
         });
 
@@ -115,11 +128,11 @@ final class LookupTest extends TestCase
 
     public function testAFreePlanKeysBatchOfOneIsAnswered(): void
     {
-        $reason = Tiers::skipFor(Tiers::trial());
+        $reason = Tiers::skipFor(Tiers::free());
         if ($reason !== null) {
             self::markTestSkipped($reason);
         }
-        $got = Staging::clientFor(Tiers::trial())->lookupBatch([Staging::PROBE]);
+        $got = Staging::clientFor(Tiers::free())->lookupBatch([Staging::PROBE]);
 
         $answer = $got[Staging::PROBE];
         self::assertInstanceOf(Result::class, $answer, 'a free-plan key\'s batch of one failed');
@@ -143,6 +156,15 @@ final class LookupTest extends TestCase
             }
             foreach (array_unique($above) as $field) {
                 if (array_key_exists($field, $lower->raw) || !isset($props[$field])) {
+                    continue;
+                }
+                if ($field === 'is_vpn') {
+                    // Held at a plain bool: a free key's basics leave it out and it reads false.
+                    self::assertFalse(
+                        $lower->isVpn,
+                        "is_vpn is not in the {$rungs[$i]['tier']} answer, so isVpn must read as false",
+                    );
+                    $compared++;
                     continue;
                 }
                 self::assertNull(
