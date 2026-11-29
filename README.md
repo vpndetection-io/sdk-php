@@ -17,17 +17,28 @@ Requires PHP 8.2 or newer. Everything is typed, and the tier-gated fields are nu
 
 ## Usage
 
-**Lookups need no API key to try:** the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status; a free key past its organization's full answers for the day gets them without `is_vpn`.
+**Lookups need no API key to try:** the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. A key whose organization's lookups with every field are used gets the basics without `is_vpn`, and the lookup raises `quota_exceeded` rather than hand them over as if they were the full answer: catch it to carry on with them.
 
 ```php
 use VPNDetection\Client;
+use VPNDetection\ErrorKind;
+use VPNDetection\VPNDetectionException;
 
 $client = new Client();
 
-$result = $client->lookup('45.83.91.1');
-echo $result->isVpn ? 'yes' : 'no';   // yes
-echo $result->location->country;      // the ISO 3166 country code
-echo $result->asn->name;              // who runs the announcing network
+try {
+    $result = $client->lookup('45.83.91.1');
+    echo $result->isVpn ? 'yes' : 'no';   // yes
+    echo $result->location->country;      // the ISO 3166 country code
+    echo $result->asn->name;              // who runs the announcing network
+} catch (VPNDetectionException $err) {
+    if ($err->kind === ErrorKind::QuotaExceeded && $err->result !== null) {
+        // The organization's lookups with every field are used; the answer has the basics.
+        echo $err->result->location->country;
+    } else {
+        throw $err;
+    }
+}
 ```
 
 ### With an API key
@@ -134,7 +145,7 @@ $client = new Client(new Options(cacheMaxSize: 50_000, cacheTtlSeconds: 6 * 60 *
 $clientNoCache = new Client(new Options(cache: false));
 ```
 
-An answer with `trialExpired` or `capReached` true is cached for a minute at most, in memory and in a `cacheStore`, so a change to your full answers for the day, plan or cap reaches you within a minute.
+A capped answer (`capReached` true, which raises `quota_exceeded`) is cached for a minute at most, in memory and in a `cacheStore`, and each hit raises again, so a change to your allowance reaches you within a minute and a busy address costs one request a minute, never one per call.
 
 The cache lives on the client instance, so how much it buys you depends on how long that instance lives. A worker, a queue consumer or a long-running server gets the full benefit. Under PHP-FPM or mod_php the client is built for every request, so give it a PSR-16 cache that outlives the request, such as your framework's:
 
@@ -186,6 +197,22 @@ try {
 `kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`.
 
 Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded.
+
+### A capped answer raises
+
+A key whose organization's lookups with every field are used (a free key's for the UTC day, a paid key's quota with overage off, or its overage cap) is still answered, with the basics and `cap_reached: true`. So that an integration never carries on without the fields it was built on, every such answer raises `quota_exceeded`: `lookup`, `myIp` with a key, each address of `lookupBatch`, fresh or from the cache. The error has `isRetryable()` false and status 200, is never retried, and carries the answer as `$err->result`, a `Result` with the basics. No option turns it off; catch it as in the first example to carry on.
+
+In a batch the entry's value is that error, as a failing address's is, and the batch returns:
+
+```php
+foreach ($client->lookupBatch($ips) as $ip => $answer) {
+    if ($answer instanceof VPNDetectionException && $answer->kind === ErrorKind::QuotaExceeded) {
+        $basics = $answer->result;   // the answer for this address, without is_vpn
+    }
+}
+```
+
+A bogon and an answer without a key never raise.
 
 ### Timeouts and retries
 
@@ -278,15 +305,13 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot`, the carrier, satellite and service flags, `company`, `abuse`, `bot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A free-plan key's answer carries `trialExpired`: false while your organization's lookups of the UTC day answer every field, true once those are used up and the answer has the basics, without `is_vpn`. A paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has the basics and `is_vpn`. A field your key does not include is `null`, which is not the same answer as `false`: `null` means "not in your plan", `false` means "checked, and no". The exceptions are `asn->type`, a plain `string`, and `isVpn`, a plain `bool`: an answer that leaves one out reads `''` or `false`, so tell the two apart with `array_key_exists('type', $result->raw['asn'])` and `array_key_exists('is_vpn', $result->raw)`. An `isVpn` of `false` on an answer with `trialExpired` true means "not in this answer", never "not a VPN".
+The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot`, the carrier, satellite and service flags, `company`, `abuse`, `bot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. Every answer to a key carries `capReached`: `false` while the answer has every field, `true` once your organization's allowance is used and the answer has the basics, which raises `quota_exceeded` and reaches you as the error's `result`. A field your key does not include is `null`, which is not the same answer as `false`: `null` means "not in your plan", `false` means "checked, and no". That includes `isVpn` and `asn->type`, which a capped answer leaves out: they read `null`, never `false` or `''`.
 
 ```php
 $result->isHosting ?? false;   // when you only want the flag
 $result->isHosting === null;   // on the free plan: not in your plan
-array_key_exists('type', $result->raw['asn']); // false on the free plan, where asn->type reads ''
-array_key_exists('is_vpn', $result->raw);      // false past a free key's full answers for the day, where isVpn reads false
-$result->trialExpired === true; // a free-plan key past its organization's full answers for the day
-$result->capReached === true;   // a paid key past its overage cap
+$result->asn->type === null;   // on the free plan: not in your plan
+$err->result->isVpn === null;  // on a capped answer: not in this answer, never "not a VPN"
 ```
 
 ## Other Libraries
