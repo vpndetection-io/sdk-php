@@ -264,7 +264,7 @@ final class Core
         $this->reportGap(
             'allowBots sent the request\'s User-Agent, but the answer carried no user_agent '
             . 'verdict, which your plan does not include, so no verified crawler is let through. '
-            . 'Only an answer with every field, on a paid plan or the trial, carries it.'
+            . 'Only an answer with every field, on a paid plan or a free key\'s full answers, carries it.'
         );
     }
 

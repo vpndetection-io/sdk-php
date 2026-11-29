@@ -16,10 +16,11 @@ final class Options
 {
     public function __construct(
         /**
-         * Your API key. Without one a lookup is on Unlimited, the free plan:
-         * `ip`, `is_vpn`, the Tor and relay members, `is_anycast`, `hostname`,
-         * `location` and `asn`, with no daily or monthly cap. A batch needs a key
-         * on a paid plan.
+         * Your API key. Lookups need none to try: the free plan answers each address's
+         * first lookups of the day without one, with `ip`, `is_vpn`, the Tor and relay
+         * members, `is_anycast`, `hostname`, `location` and `asn`. A free key answers your
+         * organization's first lookups each day with every field, and the basics with no
+         * cap. A batch needs a key on a paid plan.
          */
         public readonly ?string $apiKey = null,
         public readonly string $baseUrl = Client::DEFAULT_BASE_URL,

@@ -74,7 +74,7 @@ final class StoreCache implements AnswerCache
         if ($values === []) {
             return;
         }
-        // A spent trial's or a reached cap's answer is held a minute at most, so
+        // An answer past a free key's full answers or a reached cap is held a minute at most, so
         // the store takes the answers in one call per lifetime.
         $byLife = [];
         foreach ($values as $ip => $result) {

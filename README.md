@@ -17,7 +17,7 @@ Requires PHP 8.2 or newer. Everything is typed, and the tier-gated fields are nu
 
 ## Usage
 
-**No API key needed to start.** Unlimited, the free plan, answers `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status, with no daily or monthly cap, with a key or without one.
+**Lookups need no API key to try:** the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status; a free key past its organization's full answers for the day gets them without `is_vpn`.
 
 ```php
 use VPNDetection\Client;
@@ -32,7 +32,7 @@ echo $result->asn->name;              // who runs the announcing network
 
 ### With an API key
 
-A paid plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags as well, `is_bot` (whether an automated client such as a crawler uses the address), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the AS's type, city-level `location`, the `company` and the `abuse` contact, the `bot` detail (whose bot, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include, and a free account tries every field. Create a key in the [console](https://app.vpndetection.io), then pass it in:
+A paid plan answers every field on every lookup: `is_hosting`, `is_cdn` and the four proxy flags as well, `is_bot` (whether an automated client such as a crawler uses the address), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the AS's type, city-level `location`, the `company` and the `abuse` contact, the `bot` detail (whose bot, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include. Create a key in the [console](https://app.vpndetection.io), then pass it in:
 
 ```php
 use VPNDetection\Client;
@@ -67,7 +67,7 @@ echo $acct->usage->windowEnd->format(DATE_ATOM); // when the allowance resets
 
 Show `plan->name` and compare against `plan->key`: a plan's name can change, and its key never does. A value the API adds later to a plan's `tier`, a database's `standing` or `licenseType`, a format or a download's `outcome` comes back as the string it served, so check for the values you know rather than assuming the list is complete.
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and on the free plan it counts the trial's lookups answered with every field; it is the same number a lookup is gated on. `hardLimit` is `null` on an uncapped plan, which is not the same as zero.
+Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and on the free plan it counts the UTC day's lookups answered with every field; it is the same number a lookup is gated on. `hardLimit` is `null` on an uncapped plan, which is not the same as zero.
 
 ### Batch lookup
 
@@ -97,7 +97,7 @@ $results = $client->lookupBatch($manyIps, ['concurrency' => 4, 'retries' => 4, '
 
 ### Is that crawler really who it says?
 
-Pass the `User-Agent` of the request you are deciding on, and with every field (a paid plan, or a free account's trial) the answer says whose bot it names and whether this address bears that out: `verified`, `spoofed`, `unverifiable` or `not_bot`. A keyless client's answer never carries it, and `userAgent` is then null. A batch takes one agent per address, keyed as you pass the address:
+Pass the `User-Agent` of the request you are deciding on, and with every field (a paid plan, or a free key's full answers for the day) the answer says whose bot it names and whether this address bears that out: `verified`, `spoofed`, `unverifiable` or `not_bot`. A keyless client's answer never carries it, and `userAgent` is then null. A batch takes one agent per address, keyed as you pass the address:
 
 ```php
 $result = $client->lookup('66.249.66.1', ['userAgent' => $_SERVER['HTTP_USER_AGENT'] ?? '']);
@@ -134,7 +134,7 @@ $client = new Client(new Options(cacheMaxSize: 50_000, cacheTtlSeconds: 6 * 60 *
 $clientNoCache = new Client(new Options(cache: false));
 ```
 
-An answer with `trialExpired` or `capReached` true is cached for a minute at most, in memory and in a `cacheStore`, so a change to your trial, plan or cap reaches you within a minute.
+An answer with `trialExpired` or `capReached` true is cached for a minute at most, in memory and in a `cacheStore`, so a change to your full answers for the day, plan or cap reaches you within a minute.
 
 The cache lives on the client instance, so how much it buys you depends on how long that instance lives. A worker, a queue consumer or a long-running server gets the full benefit. Under PHP-FPM or mod_php the client is built for every request, so give it a PSR-16 cache that outlives the request, such as your framework's:
 
@@ -278,13 +278,14 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-Unlimited leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot`, the carrier, satellite and service flags, `company`, `abuse`, `bot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's; a free-plan key's answer carries `trialExpired`, true once its trial is spent, and a paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has Unlimited's. A field your key does not include is `null`, which is not the same answer as `false`: `null` means "not in your plan", `false` means "checked, and no". The exception is `asn->type`, a plain `string`: Unlimited's answer leaves it out and it reads `''`, so tell the two apart with `array_key_exists('type', $result->raw['asn'])`.
+The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot`, the carrier, satellite and service flags, `company`, `abuse`, `bot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A free-plan key's answer carries `trialExpired`: false while your organization's lookups of the UTC day answer every field, true once those are used up and the answer has the basics, without `is_vpn`. A paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has the basics and `is_vpn`. A field your key does not include is `null`, which is not the same answer as `false`: `null` means "not in your plan", `false` means "checked, and no". The exceptions are `asn->type`, a plain `string`, and `isVpn`, a plain `bool`: an answer that leaves one out reads `''` or `false`, so tell the two apart with `array_key_exists('type', $result->raw['asn'])` and `array_key_exists('is_vpn', $result->raw)`. An `isVpn` of `false` on an answer with `trialExpired` true means "not in this answer", never "not a VPN".
 
 ```php
 $result->isHosting ?? false;   // when you only want the flag
-$result->isHosting === null;   // on Unlimited: not in your plan
-array_key_exists('type', $result->raw['asn']); // false on Unlimited, where asn->type reads ''
-$result->trialExpired === true; // a free-plan key's trial is spent
+$result->isHosting === null;   // on the free plan: not in your plan
+array_key_exists('type', $result->raw['asn']); // false on the free plan, where asn->type reads ''
+array_key_exists('is_vpn', $result->raw);      // false past a free key's full answers for the day, where isVpn reads false
+$result->trialExpired === true; // a free-plan key past its organization's full answers for the day
 $result->capReached === true;   // a paid key past its overage cap
 ```
 

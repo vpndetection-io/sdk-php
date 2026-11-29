@@ -15,7 +15,7 @@ namespace VPNDetection;
  */
 final class Cache implements AnswerCache
 {
-    /** The longest a spent trial's or a reached cap's answer is held, in seconds. */
+    /** The longest an answer past a free key's full answers or a reached cap is held, in seconds. */
     public const REDUCED_TTL_SECONDS = 60;
 
     /** @var array<string, array{0: Result, 1: float}> */
@@ -78,7 +78,7 @@ final class Cache implements AnswerCache
     /**
      * How long an answer stays: the TTL, or at most a minute for one marked
      * `trialExpired` or `capReached`, which can change as soon as the
-     * organization's trial, plan or cap does. Still cached, so a busy process
+     * organization's full answers for the day, plan or cap do. Still cached, so a busy process
      * does not send every repeat of an address to the API.
      */
     public static function lifeOf(Result $value, float $ttlSeconds): float

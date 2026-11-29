@@ -22,7 +22,7 @@ final class EntitlementPlan
          */
         public readonly string $tier,
         /**
-         * The plan's display name, `Unlimited` for `free`. Show it, and compare
+         * The plan's display name, `Free` for `free`. Show it, and compare
          * against `key`, which never changes: a plan's name can.
          */
         public readonly string $name = '',

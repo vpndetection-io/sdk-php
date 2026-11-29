@@ -12,8 +12,8 @@ use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
 /**
- * A spent trial's or a reached cap's answer can change as soon as the
- * organization's trial, plan or cap does, so it is cached for a minute at most,
+ * An answer past a free key's full answers for the day or a reached cap's can change as
+ * soon as the organization's day, plan or cap does, so it is cached for a minute at most,
  * in memory and in a store, rather than for the client's TTL.
  */
 final class CacheLifeTest extends TestCase
