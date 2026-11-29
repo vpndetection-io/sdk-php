@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 4.23.0 - 2026-11-29
+
+### Features
+
+- Read an answer without is_vpn, and re-pin the spec to 2026.11.28 ([`fde4d35`](https://github.com/vpndetection-io/sdk-php/commit/fde4d35b1b3171375a8472aa7cbf15d863969109))
+
+### Fixes
+
+- Describe the free plan in the spec's words: Free, full answers each day ([`13b7f34`](https://github.com/vpndetection-io/sdk-php/commit/13b7f343ac97c224e5d56992c77eecfb9ba70ff9))
+
 ## 4.22.0 - 2026-11-27
 
 ### Features
