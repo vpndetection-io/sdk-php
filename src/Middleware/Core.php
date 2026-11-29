@@ -32,6 +32,9 @@ final class Core
     private const AGENTS_MAX_ADDRESSES = 10_000;
     private const AGENTS_MAX_BYTES = 4_000_000;
 
+    /** The least time between two error-level messages about a capped lookup, in seconds. */
+    private const CAPPED_LOG_SECONDS = 60;
+
     private readonly Client $client;
     /** @var callable(mixed): ?string */
     private readonly mixed $selector;
@@ -46,6 +49,10 @@ final class Core
      */
     private array $agents = [];
     private int $agentBytes = 0;
+    /** When a capped lookup was last logged, as the clock reads, or null before the first. */
+    private ?float $cappedLoggedAt = null;
+    /** @var \Closure(): float Seconds, read for the once-a-minute bound; a test swaps it. */
+    private \Closure $clock;
 
     /** @param callable(mixed): ?string $defaultIpSelector */
     public function __construct(
@@ -53,6 +60,7 @@ final class Core
         callable $defaultIpSelector,
     ) {
         Condition::validate($options->blockCondition);
+        $this->clock = static fn (): float => microtime(true);
         $this->selector = $options->ipSelector ?? $defaultIpSelector;
         $this->client = $options->client ?? new Client(new ClientOptions(
             apiKey: $options->apiKey,
@@ -73,7 +81,10 @@ final class Core
      * Classify one request. Answers null when `skip` claimed it.
      *
      * A failed LOOKUP is not thrown: it lands on `Lookup::$error` and the request is
-     * let through. What CAN throw is a misconfiguration - a condition naming a member
+     * let through. A capped one is a failed lookup too (`quota_exceeded`, with the answer as the
+     * error's `result`): nothing is attached and no condition is evaluated, `failClosed` refuses
+     * the request, and an error-level message says so at most once a minute. What CAN throw is a
+     * misconfiguration - a condition naming a member
      * the plan does not serve, with `onMissingField` set to throw.
      *
      * @param ?string $userAgent The request's own `User-Agent` header, sent with the
@@ -114,6 +125,9 @@ final class Core
         try {
             $result = $this->client->lookup($ip, $agent === '' ? [] : ['userAgent' => $agent]);
         } catch (VPNDetectionException $error) {
+            if ($error->kind === ErrorKind::QuotaExceeded && $error->result !== null) {
+                $this->reportCapped($error);
+            }
             return new Lookup(blocked: $this->options->failClosed, ip: $ip, error: $error);
         }
         if ($agent !== '' && $result->userAgent === null) {
@@ -255,6 +269,31 @@ final class Core
     private static function weigh(array $agents): int
     {
         return array_sum(array_map('strlen', $agents)) ?: 1;
+    }
+
+    // The one loud signal a site that fails open gets: every request is let through with no answer
+    // while the organization's lookups with every field are used up, so it says so at error level,
+    // once a minute however many requests are capped.
+    private function reportCapped(VPNDetectionException $error): void
+    {
+        $now = ($this->clock)();
+        if ($this->cappedLoggedAt !== null && $now - $this->cappedLoggedAt < self::CAPPED_LOG_SECONDS) {
+            return;
+        }
+        $this->cappedLoggedAt = $now;
+        $message = sprintf(
+            '%s: %s. %s',
+            ErrorKind::QuotaExceeded->value,
+            $error->getMessage(),
+            $this->options->failClosed
+                ? 'Requests are refused (failClosed) until it is raised.'
+                : 'Requests are let through with no answer attached until it is raised.',
+        );
+        if ($this->options->onError !== null) {
+            ($this->options->onError)($message);
+            return;
+        }
+        error_log("[vpndetection] error: {$message}");
     }
 
     // A served answer without `user_agent` judged nothing, so allowBots can let no

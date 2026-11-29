@@ -214,7 +214,7 @@ final class MiddlewareTest extends TestCase
     }
 
     /**
-     * The free plan leaves out the AS's `type`, which `Asn` holds at `''`, and `isBot`: a condition on
+     * The free plan leaves out the AS's `type`, which `Asn` reads as null, and `isBot`: a condition on
      * either is a plan gap, reported by its path, and never matches, a stored answer's included.
      * The same condition on an answer that serves them blocks.
      */
@@ -268,19 +268,18 @@ final class MiddlewareTest extends TestCase
             self::assertTrue($core->evaluate(new Req())?->blocked, "{$name} on an answer that serves it");
             self::assertSame([], $warnings, "{$name} on an answer that serves it");
         }
-        self::assertSame('', (self::client(self::serving($free))->lookup(self::PUBLIC_IP))->asn?->type);
+        self::assertNull((self::client(self::serving($free))->lookup(self::PUBLIC_IP))->asn?->type);
     }
 
     /**
-     * A free key's answer past its organization's full answers for the day leaves out `is_vpn`,
-     * which `Result` holds at `false`: a condition on it is a plan gap, reported as `isVpn`, and
-     * never matches, a stored answer's included. The same condition on an answer that serves it
-     * blocks, and an `is_vpn` served false is a real answer, no gap.
+     * An answer that leaves out `is_vpn`, which `Result` reads as null: a condition on it is a plan
+     * gap, reported as `isVpn`, and never matches, a stored answer's included. The same condition
+     * on an answer that serves it blocks, and an `is_vpn` served false is a real answer, no gap.
      */
     public function testAnIsVpnTheAnswerLeavesOutIsReportedAsAPlanGapAndNeverMatches(): void
     {
         $basics = [
-            'ip' => self::PUBLIC_IP, 'is_relay' => false, 'is_tor' => false, 'trial_expired' => true,
+            'ip' => self::PUBLIC_IP, 'is_relay' => false, 'is_tor' => false,
         ];
         $conditions = [
             'isVpn' => ['isVpn' => true],
@@ -306,7 +305,7 @@ final class MiddlewareTest extends TestCase
                 $lookup = $core->evaluate(new Req());
                 self::assertNull($lookup?->error, $why);
                 self::assertFalse($lookup->blocked, $why);
-                self::assertFalse($lookup->result?->isVpn, $why);
+                self::assertNull($lookup->result?->isVpn, $why);
                 self::assertCount(1, $warnings, $why);
                 self::assertStringContainsString('blockCondition names isVpn,', $warnings[0], $why);
             }
@@ -316,7 +315,7 @@ final class MiddlewareTest extends TestCase
         foreach ([true, false] as $served) {
             $warnings = [];
             $core = self::core(new MwOptions(
-                client: self::client(self::serving([...$basics, 'is_vpn' => $served, 'trial_expired' => false])),
+                client: self::client(self::serving([...$basics, 'is_vpn' => $served])),
                 ipSelector: fn (Req $r): string => self::PUBLIC_IP,
                 blockCondition: ['isVpn' => true],
                 onWarn: function (string $m) use (&$warnings): void {
@@ -325,6 +324,101 @@ final class MiddlewareTest extends TestCase
             ));
             self::assertSame($served, $core->evaluate(new Req())?->blocked, 'an is_vpn served ' . json_encode($served));
             self::assertSame([], $warnings, 'an is_vpn served ' . json_encode($served));
+        }
+    }
+
+    /**
+     * A capped lookup is a failed lookup: the request passes with nothing attached and no condition
+     * evaluated (one on a member the basics lack would throw under `onMissingField: throw`),
+     * `failClosed` refuses it, and an error-level message naming quota_exceeded goes out at most
+     * once a minute per core. A request that is not capped logs nothing.
+     */
+    public function testACappedLookupIsAFailedLookupLoggedAtErrorLevelOnceAMinute(): void
+    {
+        $case = self::corpus()['capped'];
+        $expect = $case['expect'];
+        $capped = (array) json_decode(
+            (string) file_get_contents(__DIR__ . '/../testdata/testdata.json'),
+            false,
+            512,
+            JSON_THROW_ON_ERROR
+        )->middleware->capped->body;
+        /** @var array<mixed> $condition */
+        $condition = self::toIdiom($case['condition']);
+
+        foreach ([false, true] as $failClosed) {
+            $logged = [];
+            $warned = [];
+            $stub = self::serving($capped);
+            $core = self::core(new MwOptions(
+                client: new Client(new Options(cache: false, retries: 3, httpClient: $stub->client)),
+                ipSelector: fn (Req $r): string => '146.70.116.130',
+                blockCondition: $condition,
+                failClosed: $failClosed,
+                onMissingField: 'throw',
+                onWarn: function (string $m) use (&$warned): void {
+                    $warned[] = $m;
+                },
+                onError: function (string $m) use (&$logged): void {
+                    $logged[] = $m;
+                },
+            ));
+            $now = 1_000_000.0;
+            (new \ReflectionProperty(Core::class, 'clock'))->setValue($core, static function () use (&$now): float {
+                return $now;
+            });
+            $why = $failClosed ? 'failClosed' : 'fail open';
+
+            $lookup = $core->evaluate(new Req());
+
+            self::assertNotNull($lookup, $why);
+            self::assertSame(
+                !$expect[$failClosed ? 'failClosed' : 'failOpen']['passes'],
+                $lookup->blocked,
+                "{$why}: blocked",
+            );
+            self::assertNull($lookup->result, "{$why}: nothing is attached");
+            self::assertSame($expect['failOpen']['attached'], $lookup->result !== null, "{$why}: attached");
+            self::assertSame('quota_exceeded', $lookup->error?->kind->value, $why);
+            self::assertTrue($lookup->error?->result?->capReached, "{$why}: the error carries the answer");
+            self::assertCount(1, $stub->calls, "{$why}: a capped answer is never retried");
+            self::assertSame([], $warned, "{$why}: nothing is a warning");
+            self::assertCount(1, $logged, "{$why}: one error-level message");
+            self::assertStringContainsString($expect['log']['names'], $logged[0], $why);
+
+            // Within the minute, any number of capped requests log nothing more.
+            $now += $expect['log']['atMostPerSeconds'] - 1;
+            for ($i = 0; $i < 5; $i++) {
+                self::assertSame($failClosed, $core->evaluate(new Req())?->blocked, $why);
+            }
+            self::assertCount(1, $logged, "{$why}: at most once a minute");
+
+            $now += 1;
+            $core->evaluate(new Req());
+            self::assertCount(2, $logged, "{$why}: a minute on, it says so again");
+        }
+    }
+
+    public function testAnUncappedLookupLogsNothingAtErrorLevel(): void
+    {
+        foreach ([
+            'a full answer' => [200, ['ip' => '146.70.116.130', 'is_vpn' => false, 'cap_reached' => false]],
+            'a keyless answer' => [200, ['ip' => '146.70.116.130', 'is_vpn' => false]],
+            'a spent keyless day' => [429, ['error' => 'the free allowance for this address is spent']],
+            'an outage' => [500, ['error' => 'boom']],
+        ] as $why => [$status, $body]) {
+            $logged = [];
+            $core = self::core(new MwOptions(
+                client: self::client(self::serving($body, $status)),
+                ipSelector: fn (Req $r): string => '146.70.116.130',
+                blockCondition: ['isVpn' => true],
+                onError: function (string $m) use (&$logged): void {
+                    $logged[] = $m;
+                },
+            ));
+
+            self::assertNotNull($core->evaluate(new Req()), $why);
+            self::assertSame([], $logged, $why);
         }
     }
 

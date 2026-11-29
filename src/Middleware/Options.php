@@ -41,8 +41,8 @@ final class Options
          */
         public readonly ?array $blockCondition = null,
         /**
-         * Block when the lookup itself fails. Defaults to false, so our outage does
-         * not become yours.
+         * Block when the lookup itself fails, a capped one included. Defaults to false, so our
+         * outage does not become yours.
          */
         public readonly bool $failClosed = false,
         /** One of `warn`, `throw` or `ignore`. */
@@ -74,6 +74,14 @@ final class Options
          * crawler agent rather than per address.
          */
         public readonly bool $allowBots = false,
+        /**
+         * Where error-level messages go: a capped lookup, which the client raises as
+         * `quota_exceeded`, at most one a minute per `Core`. Defaults to `error_log`, prefixed
+         * `error`; an adapter points it at its framework's logger.
+         *
+         * @var null|callable(string): void
+         */
+        public readonly mixed $onError = null,
     ) {
     }
 }
