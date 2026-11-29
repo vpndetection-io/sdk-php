@@ -106,7 +106,7 @@ final class Bogon
                 dmaCode: '',
                 lastChanged: '',
             ),
-            asn: new Asn(country: '', rpkiStatus: ''),
+            asn: new Asn(type: '', country: '', rpkiStatus: ''),
             isAnycast: false,
             isCarrier: false,
             isSatellite: false,
