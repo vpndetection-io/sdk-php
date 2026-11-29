@@ -27,9 +27,6 @@ final class Errors
         . '|[A-Z][a-z]{5,8}, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT'
         . '|[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4})$/';
 
-    /** What a capped answer's error says, naming neither a figure nor a plan. */
-    public const CAPPED_MESSAGE = "the organization's lookups with every field are used; this answer has the basics";
-
     /**
      * @param string|null $context Replaces the body as the source of the message, for a response
      *                             whose body must NOT be read: nothing bounds the size of an object
@@ -89,14 +86,9 @@ final class Errors
      * every field is used up and the answer has the basics, which the error carries as its
      * `result`. Status 200 and never retried, since nothing went wrong in transit.
      */
-    public static function capped(Result $result): VPNDetectionException
+    public static function capped(Result $result): CapReachedException
     {
-        return new VPNDetectionException(
-            ErrorKind::QuotaExceeded,
-            self::CAPPED_MESSAGE,
-            200,
-            result: $result,
-        );
+        return new CapReachedException($result);
     }
 
     public static function coerce(mixed $reason): VPNDetectionException

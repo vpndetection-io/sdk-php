@@ -17,7 +17,7 @@ use VPNDetection\Internal\Model\LookupResponse;
  * A detail object that is present but empty (`isEmpty()`) means the flag above it
  * is false. A populated one always carries every one of its properties.
  *
- * An answer with `capReached` true is never returned: the lookup raises `QuotaExceeded`
+ * An answer with `capReached` true is never returned: the lookup raises `CapReachedException`
  * and carries it as the error's `result`.
  */
 final class Result
@@ -28,7 +28,7 @@ final class Result
         /**
          * Whether the address is VPN infrastructure. Null where the answer leaves it out, which a
          * capped answer does: null means "not in this answer", never "not a VPN". A capped answer
-         * is raised as `QuotaExceeded` and reaches you as its `result`.
+         * is raised as `CapReachedException` and reaches you as its `result`.
          */
         public readonly ?bool $isVpn,
         /**
@@ -69,7 +69,7 @@ final class Result
          * once its organization's allowance is used (a free key's full lookups for the UTC day, a
          * paid key's quota or overage cap) and the answer has the basics. A paid key's lookups
          * answered past it are not billed. A lookup never hands you a `true` one: it raises
-         * `QuotaExceeded`, whose `result` is the answer.
+         * `CapReachedException`, whose `result` is the answer.
          */
         public readonly ?bool $capReached = null,
         /** Whether the address is announced from many places at once. Every plan includes this. */

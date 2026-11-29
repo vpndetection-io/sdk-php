@@ -23,8 +23,8 @@ class VPNDetectionException extends RuntimeException
         public readonly ?int $retryAfterSeconds = null,
         ?Throwable $previous = null,
         /**
-         * The answer a capped lookup came back with, on a `QuotaExceeded` raised for one: the
-         * basics, which a catch can still use. Null on every other failure.
+         * The answer a capped lookup came back with, on the `CapReachedException` raised for
+         * one: the basics, which a catch can still use. Null on every other failure.
          */
         public readonly ?Result $result = null,
     ) {

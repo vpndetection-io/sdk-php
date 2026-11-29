@@ -79,7 +79,7 @@ final class Cache implements AnswerCache
      * How long an answer stays: the TTL, or at most a minute for one marked `capReached`,
      * which can change as soon as the organization's full answers for the day, plan or cap do.
      * Still cached, so a busy process does not send every repeat of an address to the API, and
-     * each hit raises `QuotaExceeded` again.
+     * each hit raises `CapReachedException` again.
      */
     public static function lifeOf(Result $value, float $ttlSeconds): float
     {

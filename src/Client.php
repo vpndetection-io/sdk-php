@@ -120,9 +120,9 @@ final class Client
      * is served, then cached for this instance.
      *
      * An answer with `capReached` true, which a key gets once its organization's lookups
-     * with every field are used, is raised as a `QuotaExceeded` error instead, never
-     * retried: its `result` holds the answer, which has the basics. The cache holds it
-     * for a minute at most and raises it again on every hit. No option turns that off.
+     * with every field are used, raises `CapReachedException` instead, never retried:
+     * its `result` holds the answer, which has the basics. The cache holds it for a
+     * minute at most and raises it again on every hit. No option turns that off.
      *
      * `userAgent` is the `User-Agent` of the request you are deciding on: with
      * every field the answer then carries `userAgent`, whose bot it names and
@@ -130,7 +130,8 @@ final class Client
      * cached apart from the address's plain answer and from another agent's.
      *
      * @param array{retries?: int, timeout?: float, userAgent?: ?string} $options Per-call overrides.
-     * @throws VPNDetectionException A `QuotaExceeded` carrying the answer as `result` when it is capped.
+     * @throws CapReachedException When the answer is capped, carrying it as `result`.
+     * @throws VPNDetectionException Any other failure.
      */
     public function lookup(string $ip, array $options = []): Result
     {
@@ -154,7 +155,8 @@ final class Client
      *
      * @param array{retries?: int, timeout?: float, userAgent?: ?string} $options Per-call overrides;
      *     `userAgent` as `lookup` takes it.
-     * @throws VPNDetectionException A `QuotaExceeded` carrying the answer as `result` when it is capped.
+     * @throws CapReachedException When the answer is capped, carrying it as `result`.
+     * @throws VPNDetectionException Any other failure.
      */
     public function myIp(array $options = []): Result
     {
@@ -216,7 +218,7 @@ final class Client
      * two or more carries an `Unauthorized` error, and a free-plan key's request
      * of two or more a `BadRequest` (HTTP 402). A request of one address is
      * answered as its lookup would be. An entry with `capReached` true is that
-     * address's `QuotaExceeded` error, carrying the entry's answer as `result`,
+     * address's `CapReachedException`, carrying the entry's answer as `result`,
      * fresh or from the cache; the other entries are answered.
      *
      * `userAgents` maps an address, as you pass it in `$ips`, to the `User-Agent`
@@ -388,7 +390,7 @@ final class Client
     }
 
     /**
-     * The answer, or the `QuotaExceeded` its `capReached` makes of it. Applied after the
+     * The answer, or the `CapReachedException` its `capReached` makes of it. Applied after the
      * answer is cached, which holds it as it is for a minute at most.
      */
     private static function answered(Result $result): Result
