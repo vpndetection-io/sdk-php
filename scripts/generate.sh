@@ -54,20 +54,17 @@ docker run --rm \
 # .gitignore, phpunit.xml.dist, .travis.yml and a git_push.sh, every one of which
 # would overwrite ours if the output landed on the repo directly. Its composer.json
 # in particular declares the Unlicense and credits the generator's authors.
+#
+# The generated OAuth class is left out: it is autoloadable by accident, nothing calls
+# it, and $client->oauth is the surface (the class was deprecated from 4.2.0 until 5.0.0).
+rm -f .gen/src/Api/AuthorizationApi.php
+if [ -e .gen/src/Api/AuthorizationApi.php ] ; then
+    echo "could not leave out AuthorizationApi: it is still in the generated output" >&2
+    exit 1
+fi
 rm -rf src/Internal
 mkdir -p src/Internal
 cp -R .gen/src/. src/Internal/
-
-# The generated OAuth class is autoloadable by accident and nothing calls it:
-# $client->oauth is the surface. Deprecated for the next major to delete.
-AUTHORIZATION="src/Internal/Api/AuthorizationApi.php"
-sed -i \
-    -e 's|^ \* AuthorizationApi Class Doc Comment$|&\n *\n * @internal Not part of the public API; `VPNDetection\\Client::$oauth` is.\n * @deprecated Since 4.2.0, and removed in the next major. Use `VPNDetection\\Client::$oauth`.|' \
-    "$AUTHORIZATION"
-if [ "$(grep -c -e '^ \* @internal ' -e '^ \* @deprecated ' "$AUTHORIZATION")" != 2 ] ; then
-    echo "could not mark ${AUTHORIZATION} deprecated: its class docblock changed shape" >&2
-    exit 1
-fi
 
 # A value the API adds to an answer's enum reads as served (scripts/open_enums.py).
 python3 scripts/open_enums.py src/Internal/Model

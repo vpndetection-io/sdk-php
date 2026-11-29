@@ -19,7 +19,7 @@ info:
     email: support@vpndetection.io
     url: https://vpndetection.io
   termsOfService: https://vpndetection.io/terms
-  version: 2026.11.28
+  version: 2026.11.29
 servers:
   - url: https://api.vpndetection.io
     description: Production
@@ -214,7 +214,7 @@ paths:
                       network: 146.70.116.0-146.70.116.255
                       validated: false
                       unvalidated_since: ''
-                    trial_expired: false
+                    cap_reached: false
                 freeKeyCore:
                   summary: >-
                     A free-plan key past its organization's full answers for the day, with the
@@ -246,7 +246,7 @@ paths:
                       country: RO
                       rpki_status: not_found
                     hostname: ''
-                    trial_expired: true
+                    cap_reached: true
                 paid:
                   summary: A key on a paid plan, address found in the VPN dataset
                   value:
@@ -342,12 +342,11 @@ paths:
                     cap_reached: false
                 capReached:
                   summary: >-
-                    A key on a paid plan past its organization's overage cap, with the basics and
-                    `is_vpn`
+                    A key on a paid plan past its organization's quota or overage cap, with the
+                    basics
                   value:
                     ip: 146.70.116.130
                     is_bogon: false
-                    is_vpn: true
                     is_relay: false
                     is_tor: false
                     is_anycast: false
@@ -508,7 +507,7 @@ paths:
             A rate limit with `Retry-After`, or without it a lookup with no key
             past its address's daily allowance, which a free API key answers past.
             A paid plan's overage cap is never a `429` by itself: it answers `200`
-            with the basics, `is_vpn` and `cap_reached` `true`, and a burst past it is
+            with the basics and `cap_reached` `true`, and a burst past it is
             rate limited as a free one is.
           headers:
             Retry-After:
@@ -664,7 +663,7 @@ paths:
             A rate limit with `Retry-After`, or without it a lookup with no key
             past its address's daily allowance, which a free API key answers past.
             A paid plan's overage cap is never a `429` by itself: it answers `200`
-            with the basics, `is_vpn` and `cap_reached` `true`, and a burst past it is
+            with the basics and `cap_reached` `true`, and a burst past it is
             rate limited as a free one is.
           headers:
             Retry-After:
@@ -728,7 +727,7 @@ paths:
         with the status and message the single lookup would have given, and
         never disturbs the others: a string that is not an address is a `400`
         there. An overage cap reached part way through answers the remaining
-        entries with the basics, `is_vpn` and `cap_reached` `true`, in `results`.
+        entries with the basics and `cap_reached` `true`, in `results`.
 
         The call itself fails only for the reasons below, and a `429` on the
         call carries `Retry-After` unless a lookup with no key is past its
@@ -859,14 +858,13 @@ paths:
                         error: not a valid IP address
                 capReached:
                   summary: >-
-                    A key on a paid plan whose overage cap was already reached, answered with the
-                    basics and `is_vpn`
+                    A key on a paid plan whose quota or overage cap was already reached, answered
+                    with the basics
                   value:
                     results:
                       146.70.116.130:
                         ip: 146.70.116.130
                         is_bogon: false
-                        is_vpn: true
                         is_relay: false
                         is_tor: false
                         is_anycast: false
@@ -2106,20 +2104,15 @@ components:
           description: |
             When the request sent `user_agent`, with every field: the agent it
             names and whether this address bears it out. Absent otherwise.
-        trial_expired:
-          type: boolean
-          description: |
-            On every answer to a key on the free plan, and on no other: `false`
-            while its organization's lookups of the UTC day answer every field,
-            `true` once those are used up and the answer has the basics.
         cap_reached:
           type: boolean
           description: |
-            On every answer to a key on a paid plan, and on no other: `false`
-            while the answer has every field, `true` once its organization's
-            overage cap is reached and the answer has the basics and `is_vpn`. Lookups
-            answered past the cap are not billed; raising or removing the cap in
-            Billing turns it `false` again.
+            On every answer to a key, and on no other: `false` while the answer
+            has every field, `true` once its organization's allowance is used
+            and the answer has the basics: a free-plan key's full answers for
+            the UTC day, or a paid key's quota or overage cap. A paid key's
+            lookups answered past it are not billed, and raising or removing the
+            cap in Billing turns it `false` again.
     BatchLookupRequest:
       type: object
       required:
