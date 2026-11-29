@@ -10,8 +10,10 @@ use GuzzleHttp\Middleware;
 use PHPUnit\Framework\Assert;
 use Psr\Http\Message\RequestInterface;
 use VPNDetection\Client;
+use VPNDetection\ErrorKind;
 use VPNDetection\Options;
 use VPNDetection\Result;
+use VPNDetection\VPNDetectionException;
 
 /**
  * The staging fixtures the test files share: one client per tier, one lookup per
@@ -111,7 +113,7 @@ final class Staging
         'provider', 'provider_name', 'first_seen', 'last_seen', 'hits', 'hits_days_pct', 'providers_num',
     ];
 
-    /** @var array<string, array{rung: array<string, mixed>, result: Result, carriedKey: bool}> */
+    /** @var array<string, array{rung: array<string, mixed>, result: Result, carriedKey: bool, capped: bool}> */
     private static array $answers = [];
 
     /**
@@ -211,7 +213,7 @@ final class Staging
      * reader of the same tier costs no request at all.
      *
      * @param array{tier: string, secret: string|null, widens: bool} $rung
-     * @return array{rung: array{tier: string, secret: string|null, widens: bool}, result: Result, carriedKey: bool}
+     * @return array{rung: array{tier: string, secret: string|null, widens: bool}, result: Result, carriedKey: bool, capped: bool}
      */
     public static function answerFor(array $rung): array
     {
@@ -220,9 +222,22 @@ final class Staging
             $client = self::clientFor($rung, static function (array $fact) use (&$facts): void {
                 $facts[] = $fact;
             });
+            $capped = false;
+            try {
+                $result = $client->lookup(self::PROBE);
+            } catch (VPNDetectionException $e) {
+                // A key past its organization's full answers raises quota_exceeded, which carries the
+                // answer: the run reads it as the answer, and says it was capped.
+                if ($e->kind !== ErrorKind::QuotaExceeded || $e->result === null) {
+                    throw $e;
+                }
+                $result = $e->result;
+                $capped = true;
+            }
             self::$answers[$rung['tier']] = [
                 'rung' => $rung,
-                'result' => $client->lookup(self::PROBE),
+                'result' => $result,
+                'capped' => $capped,
                 'carriedKey' => array_reduce(
                     $facts,
                     static fn (bool $carried, array $fact): bool => $carried || $fact['carriedKey'],
@@ -233,7 +248,21 @@ final class Staging
         return self::$answers[$rung['tier']];
     }
 
-    /** @param array{rung: array<string, mixed>, result: Result, carriedKey: bool} $fixture */
+    /**
+     * The answer a batch entry holds: the result, or the one a capped entry's quota_exceeded carries.
+     */
+    public static function answerOf(Result|VPNDetectionException $entry): Result
+    {
+        if ($entry instanceof VPNDetectionException) {
+            Assert::assertSame(ErrorKind::QuotaExceeded, $entry->kind, 'an entry failed as something other than a capped answer');
+            Assert::assertNotNull($entry->result, 'a quota_exceeded entry that carries no answer');
+            Assert::assertTrue($entry->result->capReached, 'the carried answer is the capped one');
+            return $entry->result;
+        }
+        return $entry;
+    }
+
+    /** @param array{rung: array<string, mixed>, result: Result, carriedKey: bool, capped: bool} $fixture */
     public static function assertServedByTier(array $fixture): void
     {
         Assert::assertSame(self::PROBE, $fixture['result']->ip);
@@ -257,14 +286,15 @@ final class Staging
     public static function assertShape(Result $r): void
     {
         Assert::assertIsString($r->ip);
-        // Every answer carries is_vpn but a free key's past its organization's full answers for the
-        // day, the one with trial_expired true; it reads false there, as not in this answer.
-        if (($r->raw['trial_expired'] ?? null) !== true) {
-            Assert::assertArrayHasKey('is_vpn', $r->raw, 'is_vpn is on every answer but a spent day\'s');
+        // Every answer carries is_vpn but a capped one (cap_reached true), which the lookup raised as
+        // quota_exceeded; it reads null there, as not in this answer.
+        if (($r->raw['cap_reached'] ?? null) !== true) {
+            Assert::assertArrayHasKey('is_vpn', $r->raw, 'is_vpn is on every answer but a capped one');
         }
-        Assert::assertIsBool($r->isVpn);
-        if (!array_key_exists('is_vpn', $r->raw)) {
-            Assert::assertFalse($r->isVpn, 'an is_vpn the answer leaves out reads false');
+        if (array_key_exists('is_vpn', $r->raw)) {
+            Assert::assertIsBool($r->isVpn);
+        } else {
+            Assert::assertNull($r->isVpn, 'an is_vpn the answer leaves out reads null');
         }
 
         foreach (self::MEMBERS as $name => $spec) {
@@ -298,8 +328,8 @@ final class Staging
             }
         }
         if (array_key_exists('asn', $r->raw)) {
-            // The AS's type reads as served, or '' where the answer leaves it out.
-            Assert::assertSame($r->raw['asn']['type'] ?? '', $r->asn->type, 'asn.type reads as served, or empty');
+            // The AS's type reads as served, or null where the answer leaves it out.
+            Assert::assertSame($r->raw['asn']['type'] ?? null, $r->asn->type, 'asn.type reads as served, or null');
         }
     }
 
