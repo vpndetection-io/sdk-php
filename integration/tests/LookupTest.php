@@ -51,11 +51,17 @@ final class LookupTest extends TestCase
 
         $below = null;
         foreach (Tiers::observable() as $rung) {
+            // A key whose organization has spent its quota has no answer to compare.
+            $fixture = Staging::observed($rung);
+            if ($fixture === null) {
+                print "{$rung['tier']}: quota spent\n";
+                continue;
+            }
             // cap_reached marks every answer to a key, and no other: it is not a field a tier serves.
-            $raw = Staging::answerFor($rung)['result']->raw;
+            $raw = $fixture['result']->raw;
             $fields = array_values(array_diff(array_keys($raw), ['cap_reached']));
             print "{$rung['tier']}: " . count($fields) . " fields\n";
-            // A capped answer has the basics alone, a subset by design: it compares to nothing.
+            // An answer carrying cap_reached true (none is today) is a subset by design: it compares to nothing.
             if (($raw['cap_reached'] ?? null) === true) {
                 continue;
             }
@@ -79,27 +85,42 @@ final class LookupTest extends TestCase
         }
     }
 
-    public function testAFreePlanKeysAnswerHasEveryFieldOrRaisesTheBasicsAndSaysWhich(): void
+    public function testAFreePlanKeysAnswerIsTheCoreAnswerAndNothingPaid(): void
     {
         $reason = Tiers::skipFor(Tiers::free());
         if ($reason !== null) {
             self::markTestSkipped($reason);
         }
+        // Past its organization's quota the lookup is a 429 without Retry-After, which skips here.
         $fixture = Staging::answerFor(Tiers::free());
         $result = $fixture['result'];
         $raw = $result->raw;
 
-        self::assertIsBool($raw['cap_reached'] ?? null, 'a key answers cap_reached');
-        // While the organization's lookups of the UTC day are answered in full the lookup returns
-        // every field with cap_reached false, and after them it raises quota_exceeded carrying the
-        // basics with cap_reached true: which a run sees depends on the day's count.
-        self::assertSame($raw['cap_reached'], $fixture['capped'], 'a capped answer raises and a full one returns');
-        self::assertSame(!$raw['cap_reached'], array_key_exists('is_hosting', $raw));
-        // is_vpn is on every answer but a capped one, where it reads null as not in this answer.
-        if (!$raw['cap_reached']) {
-            self::assertArrayHasKey('is_vpn', $raw, 'a full answer carries is_vpn');
+        self::assertFalse($fixture['capped'], 'a key past its quota is refused, never answered with less');
+        self::assertFalse($raw['cap_reached'] ?? false, 'cap_reached is false on every answer');
+        foreach (['ip', 'is_bogon', 'is_vpn', 'is_relay', 'is_tor', 'is_anycast', 'hostname', 'location', 'asn'] as $field) {
+            self::assertArrayHasKey($field, $raw, "the core answer carries {$field}");
         }
-        self::assertSame($raw['is_vpn'] ?? null, $result->isVpn);
+        self::assertIsBool($result->isVpn);
+        self::assertSame($raw['is_vpn'], $result->isVpn);
+        // No paid field, ever: each is absent, and reads null.
+        foreach (array_diff(array_keys(Staging::MEMBERS), ['relay', 'tor']) as $name) {
+            // is_vpn is the core answer's own flag; the provider detail behind it is a paid plan's.
+            if ($name !== 'vpn') {
+                self::assertArrayNotHasKey("is_{$name}", $raw, "is_{$name} is a paid plan's");
+                self::assertNull($result->{Staging::flagProp($name)});
+            }
+            self::assertArrayNotHasKey($name, $raw, "{$name} is a paid plan's");
+            self::assertNull($result->{Staging::detailProp($name)});
+        }
+        foreach (['is_web' => 'isWeb', 'web' => 'web', 'is_pubproxy' => 'isPubproxy', 'pubproxy' => 'pubproxy',
+            'company' => 'company', 'abuse' => 'abuse'] as $wire => $prop) {
+            self::assertArrayNotHasKey($wire, $raw, "{$wire} is a paid plan's");
+            self::assertNull($result->$prop, "{$wire} is not in the free plan, so {$prop} must read as null");
+        }
+        self::assertArrayNotHasKey('type', $raw['asn'], "the AS's type is a paid plan's");
+        self::assertNull($result->asn->type);
+        self::assertArrayNotHasKey('city', $raw['location'], "the city is a paid plan's");
     }
 
     public function testAFreePlanKeysBatchOfTwoIsRefusedAsABadRequestOnce(): void
@@ -133,10 +154,11 @@ final class LookupTest extends TestCase
         }
         $got = Staging::clientFor(Tiers::free())->lookupBatch([Staging::PROBE]);
 
-        // Past the day's full answers the entry is the quota_exceeded error carrying the basics.
+        // Past its organization's quota the entry is a quota_exceeded error, which skips here.
         $answer = Staging::answerOf($got[Staging::PROBE]);
-        self::assertIsBool($answer->raw['cap_reached'] ?? null, 'the answer carries cap_reached');
-        self::assertSame($answer->raw['cap_reached'], $got[Staging::PROBE] instanceof VPNDetectionException);
+        self::assertNotInstanceOf(VPNDetectionException::class, $got[Staging::PROBE]);
+        self::assertFalse($answer->raw['cap_reached'] ?? false, 'cap_reached is false on every answer');
+        self::assertArrayHasKey('is_vpn', $answer->raw);
     }
 
     public function testAFieldAHigherTierServesIsAbsentOnALowerOneNeverFalse(): void
@@ -144,8 +166,16 @@ final class LookupTest extends TestCase
         $this->skipWithoutALadder();
 
         $props = Staging::resultProps();
-        $rungs = Tiers::observable();
-        $fixtures = array_map(Staging::answerFor(...), $rungs);
+        // A key whose organization has spent its quota has no answer to compare.
+        $rungs = [];
+        $fixtures = [];
+        foreach (Tiers::observable() as $rung) {
+            $fixture = Staging::observed($rung);
+            if ($fixture !== null) {
+                $rungs[] = $rung;
+                $fixtures[] = $fixture;
+            }
+        }
         $compared = 0;
 
         foreach ($fixtures as $i => $fixture) {
@@ -248,7 +278,7 @@ final class LookupTest extends TestCase
         self::assertTrue($carried, 'the paid key never reached the wire');
         self::assertTrue($got['10.0.0.1']->isBogon);
         foreach ([Staging::PROBE, '8.8.8.8'] as $ip) {
-            // A key past its allowance has the entry raise quota_exceeded with the basics.
+            // A key past its organization's quota has the entry raise quota_exceeded, which skips.
             Staging::assertShape(Staging::answerOf($got[$ip]));
         }
     }

@@ -17,8 +17,8 @@ use VPNDetection\Internal\Model\LookupResponse;
  * A detail object that is present but empty (`isEmpty()`) means the flag above it
  * is false. A populated one always carries every one of its properties.
  *
- * An answer with `capReached` true is never returned: the lookup raises `CapReachedException`
- * and carries it as the error's `result`.
+ * An answer whose `capReached` is true (none is today) is never returned: the lookup raises
+ * `CapReachedException` and carries it as the error's `result`.
  */
 final class Result
 {
@@ -26,9 +26,8 @@ final class Result
         /** The address that was looked up, normalized. */
         public readonly string $ip,
         /**
-         * Whether the address is VPN infrastructure. Null where the answer leaves it out, which a
-         * capped answer does: null means "not in this answer", never "not a VPN". A capped answer
-         * is raised as `CapReachedException` and reaches you as its `result`.
+         * Whether the address is VPN infrastructure. Null where the answer leaves it out: null
+         * means "not in this answer", never "not a VPN".
          */
         public readonly ?bool $isVpn,
         /**
@@ -60,16 +59,15 @@ final class Result
          * @var array<string, mixed>
          */
         public readonly array $raw = [],
-        /** Where the address is. Every answer carries it, with or without a key. */
+        /** Where the address is. Every answer carries it. */
         public readonly ?Location $location = null,
-        /** The AS announcing the address. Every answer carries it, with or without a key; its `type` is a paid plan's, a free key's full answers' too. */
+        /** The AS announcing the address. Every answer carries it; its `type` is a paid plan's. */
         public readonly ?Asn $asn = null,
         /**
-         * On every answer to a key, and on no other: false while the answer has every field, true
-         * once its organization's allowance is used (a free key's full lookups for the UTC day, a
-         * paid key's quota or overage cap) and the answer has the basics. A paid key's lookups
-         * answered past it are not billed. A lookup never hands you a `true` one: it raises
-         * `CapReachedException`, whose `result` is the answer.
+         * On every answer, false: a key past its organization's quota, or a paid key's overage cap,
+         * is refused with a `429` rather than answered, and the member stays for the clients that
+         * read it. A lookup never hands you a `true` one: it raises `CapReachedException`, whose
+         * `result` is the answer.
          */
         public readonly ?bool $capReached = null,
         /** Whether the address is announced from many places at once. Every plan includes this. */

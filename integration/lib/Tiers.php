@@ -24,10 +24,8 @@ final class Tiers
      * against whichever observable rung sits below it: the first paid tier
      * serves strictly more than no key; every paid plan answers the same fields,
      * so a higher paid tier only keeps what the one under it serves. The free
-     * rung's key is on the free plan: its answer has every field on its organization's
-     * first lookups each UTC day and the basics after, without `is_vpn`, which the lookup raises as
-     * `quota_exceeded`, so it promises
-     * nothing and is never the rung a later one is compared against.
+     * rung's key is on the free plan: it answers the core answer on its organization's
+     * quota, so it promises nothing and is never the rung a later one is compared against.
      *
      * Field COUNTS are deliberately absent. Pinning "starter answers seven
      * fields" turns a pricing change into a red SDK build; the relation between
@@ -50,8 +48,7 @@ final class Tiers
     }
 
     /**
-     * A key on the free plan: every field on its organization's first lookups each UTC
-     * day, the basics after.
+     * A key on the free plan: the core answer on its organization's quota.
      *
      * @return array{tier: string, secret: string|null, widens: bool}
      */

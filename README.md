@@ -17,28 +17,7 @@ Requires PHP 8.2 or newer. Everything is typed, and the tier-gated fields are nu
 
 ## Usage
 
-**Lookups need no API key to try:** the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. A key whose organization's lookups with every field are used gets the basics without `is_vpn`, and the lookup raises `CapReachedException` rather than hand them over as if they were the full answer: catch it to carry on with them.
-
-```php
-use VPNDetection\CapReachedException;
-use VPNDetection\Client;
-
-$client = new Client();
-
-try {
-    $result = $client->lookup('45.83.91.1');
-    echo $result->isVpn ? 'yes' : 'no';   // yes
-    echo $result->location->country;      // the ISO 3166 country code
-    echo $result->asn->name;              // who runs the announcing network
-} catch (CapReachedException $err) {
-    // The organization's lookups with every field are used; the answer has the basics.
-    echo $err->result->location->country;
-}
-```
-
-### With an API key
-
-A paid plan answers every field on every lookup: `is_hosting`, `is_cdn` and the four proxy flags as well, `is_bot` (whether an automated client such as a crawler uses the address), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the AS's type, city-level `location`, the `company` and the `abuse` contact, the `bot` detail (whose bot, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. Its quotas differ only in how many lookups they include. Create a key in the [console](https://app.vpndetection.io), then pass it in:
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets ([below](#a-spent-quota)). The Data plan answers every field ([pricing](https://vpndetection.io/pricing)).
 
 ```php
 use VPNDetection\Client;
@@ -46,6 +25,17 @@ use VPNDetection\Options;
 
 $client = new Client(new Options(apiKey: getenv('VPNDETECTION_API_KEY') ?: null));
 
+$result = $client->lookup('45.83.91.1');
+echo $result->isVpn ? 'yes' : 'no';   // yes
+echo $result->location->country;      // the ISO 3166 country code
+echo $result->asn->name;              // who runs the announcing network
+```
+
+### On the Data plan
+
+The Data plan answers every field on every lookup: `is_hosting`, `is_cdn` and the four proxy flags as well, `is_bot` (whether an automated client such as a crawler uses the address), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the AS's type, city-level `location`, the `company` and the `abuse` contact, the `bot` detail (whose bot, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. A lookup raises `quota_exceeded` once the organization has spent its quota, or a paid key has reached its overage cap ([a spent quota](#a-spent-quota)).
+
+```php
 $result = $client->lookup('45.83.91.1');
 $result->isVpn;               // true
 $result->isHosting;           // true, on a paid plan
@@ -59,7 +49,7 @@ $result = $client->myIp();
 echo $result->ip;   // the address we saw this call come from
 ```
 
-Same answer `lookup` would give for that address, and the same cost against your allowance. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
+Same answer `lookup` would give for that address, and the same cost against your quota. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
 
 ### Your plan and usage
 
@@ -68,12 +58,12 @@ $acct = $client->myEntitlement();
 echo $acct->plan->name;         // Data
 echo $acct->plan->key;          // data_4
 echo $acct->usage->requests;    // 580
-echo $acct->usage->windowEnd->format(DATE_ATOM); // when the allowance resets
+echo $acct->usage->windowEnd->format(DATE_ATOM); // when the quota resets
 ```
 
 Show `plan->name` and compare against `plan->key`: a plan's name can change, and its key never does. A value the API adds later to a plan's `tier`, a database's `standing` or `licenseType`, a format or a download's `outcome` comes back as the string it served, so check for the values you know rather than assuming the list is complete.
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and on the free plan it counts the UTC day's lookups answered with every field; it is the same number a lookup is gated on. `hardLimit` is `null` on an uncapped plan, which is not the same as zero.
+Usage counts against your organization's quota, from `windowStart` to `windowEnd`: the same number a lookup is gated on. `hardLimit` is where answers stop (on the free plan, the quota); `null` means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
 
 ### Batch lookup
 
@@ -93,7 +83,7 @@ foreach ($results as $ip => $result) {
 }
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address past the organization's quota carries its own `quota_exceeded` error as its value, and the rest of the batch is answered.
 
 There's no limit on how many addresses you pass. How many chunks are in flight at once, how many times a failed chunk is retried, and how long each attempt may take are configurable per call:
 
@@ -103,7 +93,7 @@ $results = $client->lookupBatch($manyIps, ['concurrency' => 4, 'retries' => 4, '
 
 ### Is that crawler really who it says?
 
-Pass the `User-Agent` of the request you are deciding on, and with every field (a paid plan, or a free key's full answers for the day) the answer says whose bot it names and whether this address bears that out: `verified`, `spoofed`, `unverifiable` or `not_bot`. A keyless client's answer never carries it, and `userAgent` is then null. A batch takes one agent per address, keyed as you pass the address:
+Pass the `User-Agent` of the request you are deciding on, and on a paid plan the answer says whose bot it names and whether this address bears that out: `verified`, `spoofed`, `unverifiable` or `not_bot`. A free key's answer never carries it, and `userAgent` is then null. A batch takes one agent per address, keyed as you pass the address:
 
 ```php
 $result = $client->lookup('66.249.66.1', ['userAgent' => $_SERVER['HTTP_USER_AGENT'] ?? '']);
@@ -124,7 +114,7 @@ An empty agent is none. An answer with an agent is cached apart from the address
 Answers are cached by default, so repeat lookups of the same address are free:
 
 ```php
-$client = new Client();
+$client = new Client(new Options(apiKey: getenv('VPNDETECTION_API_KEY') ?: null));
 
 $result = $client->lookup('45.83.91.1');
 $result->isVpn;    // true, API request
@@ -136,16 +126,18 @@ $result2->isVpn;   // true, no API request, result was cached
 You can change the default cache variables (max size, TTL in seconds, etc) on initialization, or even disable it:
 
 ```php
-$client = new Client(new Options(cacheMaxSize: 50_000, cacheTtlSeconds: 6 * 60 * 60));
-$clientNoCache = new Client(new Options(cache: false));
+$key = getenv('VPNDETECTION_API_KEY') ?: null;
+
+$client = new Client(new Options(apiKey: $key, cacheMaxSize: 50_000, cacheTtlSeconds: 6 * 60 * 60));
+$clientNoCache = new Client(new Options(apiKey: $key, cache: false));
 ```
 
-A capped answer (`capReached` true, which raises `CapReachedException`) is cached for a minute at most, in memory and in a `cacheStore`, and each hit raises again, so a change to your allowance reaches you within a minute and a busy address costs one request a minute, never one per call.
+An answer whose `capReached` is true (none is today, and it raises `CapReachedException`) is cached for a minute at most, in memory and in a `cacheStore`, and each hit raises again.
 
 The cache lives on the client instance, so how much it buys you depends on how long that instance lives. A worker, a queue consumer or a long-running server gets the full benefit. Under PHP-FPM or mod_php the client is built for every request, so give it a PSR-16 cache that outlives the request, such as your framework's:
 
 ```php
-$client = new Client(new Options(apiKey: $key, cacheStore: $cache));
+$client = new Client(new Options(apiKey: getenv('VPNDETECTION_API_KEY') ?: null, cacheStore: $cache));
 ```
 
 Entries are keyed by a hash of your API key, the base URL and the address, so two keys never share an answer, and they live `cacheTtlSeconds`. The store's own eviction takes the place of `cacheMaxSize`, and a store that fails is a miss, never a failed lookup. `vpndetection/symfony` and `vpndetection/laravel` wire the framework's cache for you.
@@ -191,30 +183,46 @@ try {
 
 `kind` is one of `bad_request`, `unauthorized`, `forbidden`, `rate_limited`, `quota_exceeded`, `server_error` or `network`.
 
-Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded.
+Note that `rate_limited` and `quota_exceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a 429 without `Retry-After` is `quota_exceeded`: the organization's quota is spent (or a paid key's overage cap is reached), and it lasts until the quota resets. The library retries rate limits for you, but never a spent quota.
 
-### A capped answer raises
+### A spent quota
 
-A key whose organization's lookups with every field are used (a free key's for the UTC day, a paid key's quota with overage off, or its overage cap) is still answered, with the basics and `cap_reached: true`. So that an integration never carries on without the fields it was built on, every such answer raises `CapReachedException`: `lookup`, `myIp` with a key, each address of `lookupBatch`, fresh or from the cache. Its kind is `quota_exceeded`, `isRetryable()` is false and the status is 200. It is never retried, and carries the answer as `$err->result`, a `Result` with the basics. `VPNDetectionException` types `result` as nullable, since no other failure carries one, and on a `CapReachedException` it is never null. No option turns it off; catch it as in the first example to carry on. Catch `VPNDetectionException` and test `$err->kind === ErrorKind::QuotaExceeded` to take it and a 429's spent allowance alike, which carries no `result`.
+The API answers a spent quota with a `429`, raised as `quota_exceeded`. An answer whose `capReached` is true (none is today) raises `CapReachedException`, so an integration never carries on without the fields it was built on: `lookup`, `myIp`, each address of `lookupBatch`, fresh or from the cache. Its kind is `quota_exceeded`, `isRetryable()` is false and the status is 200. It is never retried, and carries the answer as `$err->result`, a `Result`. `VPNDetectionException` types `result` as nullable, since no other failure carries one, and on a `CapReachedException` it is never null. No option turns it off. Catch `VPNDetectionException` and test `$err->kind === ErrorKind::QuotaExceeded` to take it and a 429's spent quota alike, which carries no `result`:
+
+```php
+use VPNDetection\CapReachedException;
+use VPNDetection\ErrorKind;
+use VPNDetection\VPNDetectionException;
+
+try {
+    $result = $client->lookup('45.83.91.1');
+} catch (CapReachedException $err) {
+    $result = $err->result;   // the answer that carried capReached
+} catch (VPNDetectionException $err) {
+    if ($err->kind === ErrorKind::QuotaExceeded) {
+        // The quota is spent until it resets, and the library does not retry it.
+    }
+}
+```
 
 In a batch the entry's value is that error, as a failing address's is, and the batch returns:
 
 ```php
 foreach ($client->lookupBatch($ips) as $ip => $answer) {
     if ($answer instanceof CapReachedException) {
-        $basics = $answer->result;   // the answer for this address, without is_vpn
+        $carried = $answer->result;   // the answer for this address
     }
 }
 ```
 
-A bogon and an answer without a key never raise.
+A bogon never raises.
 
 ### Timeouts and retries
 
 Each attempt gives up after 30 seconds, and a transient failure is retried twice. Both can be changed for the client, and for a single call:
 
 ```php
-$client = new Client(new Options(timeout: 10, retries: 4));
+$client = new Client(new Options(apiKey: getenv('VPNDETECTION_API_KEY') ?: null, timeout: 10, retries: 4));
 
 $result = $client->lookup('45.83.91.1', ['timeout' => 2.5, 'retries' => 0]);
 ```
@@ -253,7 +261,7 @@ $client->database->download($data['dataset'], 'mmdb', "/srv/data/{$data['dataset
 A program running on the person's own machine can let them sign in with a browser and pick one of their API keys, instead of asking them to paste it:
 
 ```php
-$client = new Client();
+$client = new Client(new Options(apiKey: getenv('VPNDETECTION_API_KEY') ?: null));
 
 $device = $client->oauth->deviceAuthorization('your-client-id', [
     'scope' => 'account.read apikeys.read apikeys.reveal',
@@ -274,7 +282,7 @@ A denied sign-in throws `OauthAccessDeniedException` and a code that ran out `Oa
 An app that can take a browser redirect signs the person in there instead, with a PKCE pair made for that one sign-in:
 
 ```php
-$client = new Client();
+$client = new Client(new Options(apiKey: getenv('VPNDETECTION_API_KEY') ?: null));
 $redirectUri = 'http://127.0.0.1:8765/callback';
 $pkce = $client->oauth->createPkce();
 
@@ -292,7 +300,7 @@ Check that `state` came back as you sent it before you exchange `code`, which wo
 An app with no client ID, and no client metadata document to use as one, registers itself, then signs in with the `clientId` it gets back as the client ID for `authorizationUrl` and `exchangeAuthorizationCode`:
 
 ```php
-$client = new Client();
+$client = new Client(new Options(apiKey: getenv('VPNDETECTION_API_KEY') ?: null));
 $registration = $client->oauth->register(['http://127.0.0.1:8765/callback'], ['clientName' => 'Your App']);
 ```
 
@@ -300,13 +308,13 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot`, the carrier, satellite and service flags, `company`, `abuse`, `bot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. Every answer to a key carries `capReached`: `false` while the answer has every field, `true` once your organization's allowance is used and the answer has the basics, which raises `CapReachedException` and reaches you as its `result`. A field your key does not include is `null`, which is not the same answer as `false`: `null` means "not in your plan", `false` means "checked, and no". That includes `isVpn` and `asn->type`, which a capped answer leaves out: they read `null`, never `false` or `''`.
+The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot`, the carrier, satellite and service flags, `company`, `abuse`, `bot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. Every answer to a key carries `capReached`, `false` today ([above](#a-spent-quota)). A field your key does not include is `null`, which is not the same answer as `false`: `null` means "not in your plan", `false` means "checked, and no". That includes `isVpn` and `asn->type` wherever an answer leaves them out: they read `null`, never `false` or `''`.
 
 ```php
 $result->isHosting ?? false;   // when you only want the flag
 $result->isHosting === null;   // on the free plan: not in your plan
 $result->asn->type === null;   // on the free plan: not in your plan
-$err->result->isVpn === null;  // on a capped answer: not in this answer, never "not a VPN"
+$result->isVpn === null;       // when an answer leaves it out: not in this answer, never "not a VPN"
 ```
 
 ## Other Libraries

@@ -45,7 +45,7 @@ final class Errors
         $retryAfter = self::parseRetryAfter($response->getHeaderLine('Retry-After'));
 
         if ($status === 429) {
-            // Present means transient, absent means an allowance is spent.
+            // Present means transient, absent means a quota is spent.
             // Nothing else in the response separates the two.
             return $retryAfter === null
                 ? new VPNDetectionException(ErrorKind::QuotaExceeded, $message, $status)
@@ -72,7 +72,7 @@ final class Errors
     /**
      * A per-entry failure inside a successful batch: the status the single lookup
      * would have answered, and its message, with no headers at all - so a 429
-     * here is a spent allowance, which is the only kind the API puts in an entry.
+     * here is a spent quota, which is the only kind the API puts in an entry.
      */
     public static function fromEntry(int $status, string $message): VPNDetectionException
     {
@@ -82,9 +82,9 @@ final class Errors
     }
 
     /**
-     * The failure for an answer that carries `cap_reached: true`: the organization's allowance for
-     * every field is used up and the answer has the basics, which the error carries as its
-     * `result`. Status 200 and never retried, since nothing went wrong in transit.
+     * The failure for an answer whose `cap_reached` member is true (none is today): the error
+     * carries the answer as its `result`. Status 200 and never retried, since nothing went wrong
+     * in transit.
      */
     public static function capped(Result $result): CapReachedException
     {

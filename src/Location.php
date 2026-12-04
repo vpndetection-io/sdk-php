@@ -7,7 +7,7 @@ namespace VPNDetection;
 use VPNDetection\Internal\Model\Location as WireLocation;
 
 /**
- * Where the address is, on every answer, with or without a key.
+ * Where the address is, on every answer.
  *
  * The country's properties are set whenever the object is, an empty string where
  * it is not known. The finer ones, from the region down, are a paid plan's: null

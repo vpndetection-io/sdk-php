@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace VPNDetection;
 
 /**
- * An answer with `cap_reached` true: the organization's lookups with every field are used up, and
- * the answer has the basics.
+ * An answer with `cap_reached` true (none is today): the API answers a spent quota with a `429`,
+ * which is raised as `QuotaExceeded` with no result.
  *
  * Its kind is `QuotaExceeded`, which is never retried, and `$result` is the answer the call would
- * have returned, so a catch still has the basics. A lookup raises it whether the answer is fresh or
- * from the cache; a batch carries it as that address's value. The status is the 200 the API
- * answered with.
+ * have returned, so an integration never runs on without the fields it was built on. A lookup
+ * raises it whether the answer is fresh or from the cache; a batch carries it as that address's
+ * value. The status is the 200 the API answered with.
  *
  * Catch `VPNDetectionException` and test `$e->kind === ErrorKind::QuotaExceeded` to take this and
- * a `429` spent allowance alike, which carries no `$result`. Here `$result` is never null, though
+ * a `429` spent quota alike, which carries no `$result`. Here `$result` is never null, though
  * the base declares it nullable, and PHP lets no subclass narrow a property's type.
  */
 final class CapReachedException extends VPNDetectionException

@@ -116,6 +116,9 @@ final class Staging
     /** @var array<string, array{rung: array<string, mixed>, result: Result, carriedKey: bool, capped: bool}> */
     private static array $answers = [];
 
+    /** @var array<string, true> The tiers whose key's organization has spent its quota. */
+    private static array $spent = [];
+
     /**
      * The wire name of each field, mapped to the property the client puts it on.
      * That pairing is what lets one assertion talk about both halves at once.
@@ -209,14 +212,32 @@ final class Staging
     }
 
     /**
-     * One lookup per tier for the whole run. The client caches, so a second
-     * reader of the same tier costs no request at all.
+     * The tier's answer, or a skip with its reason where the key's organization has spent its
+     * quota, which says nothing about the tier's fields.
      *
      * @param array{tier: string, secret: string|null, widens: bool} $rung
      * @return array{rung: array{tier: string, secret: string|null, widens: bool}, result: Result, carriedKey: bool, capped: bool}
      */
     public static function answerFor(array $rung): array
     {
+        return self::observed($rung)
+            ?? Assert::markTestSkipped("the {$rung['tier']} key's organization has spent its quota, so its answer cannot be read");
+    }
+
+    /**
+     * One lookup per tier for the whole run. The client caches, so a second
+     * reader of the same tier costs no request at all. Null where a keyed tier's
+     * organization has spent its quota: a `429` without `Retry-After`, raised as
+     * `quota_exceeded` with no answer.
+     *
+     * @param array{tier: string, secret: string|null, widens: bool} $rung
+     * @return array{rung: array{tier: string, secret: string|null, widens: bool}, result: Result, carriedKey: bool, capped: bool}|null
+     */
+    public static function observed(array $rung): ?array
+    {
+        if (isset(self::$spent[$rung['tier']])) {
+            return null;
+        }
         if (!isset(self::$answers[$rung['tier']])) {
             $facts = [];
             $client = self::clientFor($rung, static function (array $fact) use (&$facts): void {
@@ -226,11 +247,18 @@ final class Staging
             try {
                 $result = $client->lookup(self::PROBE);
             } catch (VPNDetectionException $e) {
-                // A key past its organization's full answers raises quota_exceeded, which carries the
-                // answer: the run reads it as the answer, and says it was capped.
-                if ($e->kind !== ErrorKind::QuotaExceeded || $e->result === null) {
+                if ($e->kind !== ErrorKind::QuotaExceeded) {
                     throw $e;
                 }
+                if ($e->result === null) {
+                    if ($rung['secret'] === null) {
+                        throw $e;
+                    }
+                    self::$spent[$rung['tier']] = true;
+                    return null;
+                }
+                // An answer carrying cap_reached true (none is today) raises quota_exceeded with the
+                // answer: the run reads it as the answer, and says it was capped.
                 $result = $e->result;
                 $capped = true;
             }
@@ -249,13 +277,16 @@ final class Staging
     }
 
     /**
-     * The answer a batch entry holds: the result, or the one a capped entry's quota_exceeded carries.
+     * The answer a batch entry holds: the result, or the one a quota_exceeded entry carries when its
+     * answer has cap_reached true. A spent quota is a skip, as it is for a lookup.
      */
     public static function answerOf(Result|VPNDetectionException $entry): Result
     {
         if ($entry instanceof VPNDetectionException) {
-            Assert::assertSame(ErrorKind::QuotaExceeded, $entry->kind, 'an entry failed as something other than a capped answer');
-            Assert::assertNotNull($entry->result, 'a quota_exceeded entry that carries no answer');
+            Assert::assertSame(ErrorKind::QuotaExceeded, $entry->kind, 'an entry failed as something other than a spent quota');
+            if ($entry->result === null) {
+                Assert::markTestSkipped("the key's organization has spent its quota, so the entry's answer cannot be read");
+            }
             Assert::assertTrue($entry->result->capReached, 'the carried answer is the capped one');
             return $entry->result;
         }
@@ -286,11 +317,8 @@ final class Staging
     public static function assertShape(Result $r): void
     {
         Assert::assertIsString($r->ip);
-        // Every answer carries is_vpn but a capped one (cap_reached true), which the lookup raised as
-        // quota_exceeded; it reads null there, as not in this answer.
-        if (($r->raw['cap_reached'] ?? null) !== true) {
-            Assert::assertArrayHasKey('is_vpn', $r->raw, 'is_vpn is on every answer but a capped one');
-        }
+        // Every answer carries is_vpn, the core answer's own flag.
+        Assert::assertArrayHasKey('is_vpn', $r->raw, 'is_vpn is on every answer');
         if (array_key_exists('is_vpn', $r->raw)) {
             Assert::assertIsBool($r->isVpn);
         } else {

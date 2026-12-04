@@ -5,10 +5,10 @@ info:
     The VPNDetection API: classify any IP address, and download the databases
     behind the answers.
 
-    Lookups need no API key to try: the free plan answers each address's first
-    lookups of the day without one. A free API key answers your organization's
-    first lookups each day with every field, and the basics with no cap. The
-    Data plan answers every field on every lookup. The free plan's answers may be
+    Every request takes an API key. A free key answers the core fields, the VPN
+    flag included, on your organization's quota, and a key past its quota gets a
+    429 until it resets. The Data plan answers every field on every lookup. The
+    free plan's answers may be
     used commercially, but not redistributed or used in a competing service
     (https://vpndetection.io/terms#no-key).
 
@@ -19,7 +19,7 @@ info:
     email: support@vpndetection.io
     url: https://vpndetection.io
   termsOfService: https://vpndetection.io/terms
-  version: 2026.11.30
+  version: 2026.12.04
 servers:
   - url: https://api.vpndetection.io
     description: Production
@@ -54,10 +54,10 @@ paths:
       summary: Lookup
       description: |
         Answers what is known about a single IPv4 or IPv6 address. Which fields
-        come back is decided by the presented key; with no key, on the free
-        plan, the answer is `ip`, `is_vpn`, the Tor and relay members,
-        `is_anycast`, `hostname`, `location` and `asn`; a free-plan key past its
-        day's full answers gets the same without `is_vpn`.
+        come back is decided by the presented key: on the free plan `ip`,
+        `is_vpn`, the Tor and relay members, `is_anycast`, `hostname`,
+        `location` and `asn`, on a paid plan every field, each until its
+        organization's quota is used.
       parameters:
         - in: path
           name: ip
@@ -78,7 +78,7 @@ paths:
             maxLength: 1024
           description: |
             The `User-Agent` header of the request you are deciding on. With
-            every field, on a paid plan or a free key's full answers, the answer then carries
+            every field, on a paid plan, the answer then carries
             `user_agent`: the agent it names, and whether this address bears
             that out. Never kept, and nothing sent with a lookup feeds our data.
           example: Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)
@@ -92,84 +92,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/LookupResponse'
               examples:
-                free:
-                  summary: The free plan, no API key
-                  value:
-                    ip: 146.70.116.130
-                    is_bogon: false
-                    is_vpn: true
-                    is_relay: false
-                    is_tor: false
-                    is_anycast: false
-                    relay: {}
-                    tor: {}
-                    location:
-                      continent: EU
-                      continent_name: Europe
-                      country: AT
-                      country_name: Austria
-                      timezone: Europe/Vienna
-                      currency_code: EUR
-                      currency_name: Euro
-                      currency_symbol: €
-                      flag_emoji: 🇦🇹
-                      flag_unicode: U+1F1E6 U+1F1F9
-                    asn:
-                      asn: 9009
-                      name: M247 Europe SRL
-                      domain: m247global.com
-                      prefix: 146.70.116.0/24
-                      country: RO
-                      rpki_status: not_found
-                    hostname: ''
                 freeKey:
-                  summary: A free-plan key within its organization's full answers for the day
+                  summary: A free-plan key within its organization's quota
                   value:
                     ip: 146.70.116.130
                     is_bogon: false
                     is_vpn: true
-                    is_hosting: true
                     is_relay: false
                     is_tor: false
-                    is_cdn: false
-                    is_bot: false
-                    is_resproxy: false
-                    is_dcproxy: false
-                    is_mobproxy: false
-                    is_pubproxy: false
                     is_anycast: false
-                    is_carrier: false
-                    is_satellite: false
-                    is_ssh: false
-                    is_smtp: false
-                    is_web: false
-                    is_dns_resolver: false
-                    is_bittorrent: false
-                    vpn:
-                      provider: mullvad
-                      provider_name: Mullvad
-                      last_seen: '2026-09-02'
-                      confidence: high
-                    hosting:
-                      provider: m247
-                      provider_name: M247
-                      confidence: high
-                      last_seen: '2026-09-02'
                     relay: {}
                     tor: {}
-                    cdn: {}
-                    bot: {}
-                    resproxy: {}
-                    dcproxy: {}
-                    mobproxy: {}
-                    pubproxy: {}
-                    carrier: {}
-                    satellite: {}
-                    ssh: {}
-                    smtp: {}
-                    web: []
-                    dns_resolver: {}
-                    bittorrent: {}
                     location:
                       continent: EU
                       continent_name: Europe
@@ -181,72 +114,15 @@ paths:
                       currency_symbol: €
                       flag_emoji: 🇦🇹
                       flag_unicode: U+1F1E6 U+1F1F9
-                      region: Vienna
-                      region_code: AT-9
-                      city: Vienna
-                      postal_code: '1230'
-                      latitude: 48.20849
-                      longitude: 16.37208
-                      accuracy_radius: 10
-                      geoname_id: '2761369'
-                      dma_code: ''
-                      last_changed: '2026-10-06'
                     asn:
                       asn: 9009
                       name: M247 Europe SRL
                       domain: m247global.com
-                      type: hosting
                       prefix: 146.70.116.0/24
                       country: RO
                       rpki_status: not_found
-                    company:
-                      name: M247 LTD Vienna Infrastructure
-                      domain: m247.ro
-                      type: hosting
-                      country: AT
                     hostname: ''
-                    abuse:
-                      email: abuse@m247.ro
-                      name: M247 Europe
-                      phone: ''
-                      address: Sos. Fabrica de Glucoza, Nr 11B, etaj 1, Sector 2, Bucuresti Romania
-                      country: AT
-                      network: 146.70.116.0-146.70.116.255
-                      validated: false
-                      unvalidated_since: ''
                     cap_reached: false
-                freeKeyCore:
-                  summary: >-
-                    A free-plan key past its organization's full answers for the day, with the
-                    basics
-                  value:
-                    ip: 146.70.116.130
-                    is_bogon: false
-                    is_relay: false
-                    is_tor: false
-                    is_anycast: false
-                    relay: {}
-                    tor: {}
-                    location:
-                      continent: EU
-                      continent_name: Europe
-                      country: AT
-                      country_name: Austria
-                      timezone: Europe/Vienna
-                      currency_code: EUR
-                      currency_name: Euro
-                      currency_symbol: €
-                      flag_emoji: 🇦🇹
-                      flag_unicode: U+1F1E6 U+1F1F9
-                    asn:
-                      asn: 9009
-                      name: M247 Europe SRL
-                      domain: m247global.com
-                      prefix: 146.70.116.0/24
-                      country: RO
-                      rpki_status: not_found
-                    hostname: ''
-                    cap_reached: true
                 paid:
                   summary: A key on a paid plan, address found in the VPN dataset
                   value:
@@ -340,38 +216,6 @@ paths:
                       validated: false
                       unvalidated_since: ''
                     cap_reached: false
-                capReached:
-                  summary: >-
-                    A key on a paid plan past its organization's quota or overage cap, with the
-                    basics
-                  value:
-                    ip: 146.70.116.130
-                    is_bogon: false
-                    is_relay: false
-                    is_tor: false
-                    is_anycast: false
-                    relay: {}
-                    tor: {}
-                    location:
-                      continent: EU
-                      continent_name: Europe
-                      country: AT
-                      country_name: Austria
-                      timezone: Europe/Vienna
-                      currency_code: EUR
-                      currency_name: Euro
-                      currency_symbol: €
-                      flag_emoji: 🇦🇹
-                      flag_unicode: U+1F1E6 U+1F1F9
-                    asn:
-                      asn: 9009
-                      name: M247 Europe SRL
-                      domain: m247global.com
-                      prefix: 146.70.116.0/24
-                      country: RO
-                      rpki_status: not_found
-                    hostname: ''
-                    cap_reached: true
                 bogon:
                   summary: A private address on a paid plan, answered without a lookup
                   value:
@@ -504,14 +348,13 @@ paths:
                     error: API key sent over plain HTTP; use https://
         '429':
           description: |
-            A rate limit with `Retry-After`, or without it a lookup with no key
-            past its address's daily allowance, which a free API key answers past.
-            A paid plan's overage cap is never a `429` by itself: it answers `200`
-            with the basics and `cap_reached` `true`, and a burst past it is
-            rate limited as a free one is.
+            A rate limit with `Retry-After`, or without it a spent quota: the
+            key's organization has used its quota, or a paid plan's overage cap,
+            until it resets or the organization turns on overage or raises the
+            cap in Billing.
           headers:
             Retry-After:
-              description: Seconds to wait before retrying; absent on a spent allowance.
+              description: Seconds to wait before retrying; absent on a spent quota.
               required: false
               schema:
                 type: integer
@@ -528,18 +371,18 @@ paths:
                   summary: The free plan, a burst, sent with Retry-After
                   value:
                     error: rate limit for free lookups exceeded; retry shortly, or use a paid plan
-                keylessSpent:
-                  summary: No API key, past the address's lookups for the day, without Retry-After
+                quotaSpent:
+                  summary: A free-plan key past its organization's quota, without Retry-After
                   value:
                     error: >-
-                      lookups without an API key are used up for today; a free key answers on:
-                      https://app.vpndetection.io/auth/signup
-                cappedRateLimited:
-                  summary: Past a paid plan's overage cap, a burst, sent with Retry-After
+                      this organization's quota is used until it resets; the Data plan answers on,
+                      with every field: https://app.vpndetection.io/billing/plan
+                paidQuotaSpent:
+                  summary: A paid key past its organization's quota or overage cap, without Retry-After
                   value:
                     error: >-
-                      rate limit for lookups past your overage cap exceeded; retry shortly, or raise
-                      the cap in Billing
+                      this organization's quota is used; turn on overage, or raise its cap, in
+                      Billing to keep answering: https://app.vpndetection.io/billing/plan
         '500':
           description: The VPN dataset could not be consulted.
           content:
@@ -549,7 +392,6 @@ paths:
               example:
                 error: lookup failed
       security:
-        - {}
         - apiKeyQuery: []
         - apiKeyHeader: []
         - bearerAuth: []
@@ -577,7 +419,7 @@ paths:
             maxLength: 1024
           description: |
             The `User-Agent` header of the request you are deciding on. With
-            every field, on a paid plan or a free key's full answers, the answer then carries
+            every field, on a paid plan, the answer then carries
             `user_agent`: the agent it names, and whether this address bears
             that out. Never kept, and nothing sent with a lookup feeds our data.
           example: Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)
@@ -591,8 +433,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/LookupResponse'
               examples:
-                free:
-                  summary: The free plan, no API key
+                freeKey:
+                  summary: A free-plan key within its organization's quota
                   value:
                     ip: 146.70.116.130
                     is_bogon: false
@@ -621,6 +463,7 @@ paths:
                       country: RO
                       rpki_status: not_found
                     hostname: ''
+                    cap_reached: false
         '401':
           description: The presented API key is unknown, revoked, or expired.
           content:
@@ -660,14 +503,13 @@ paths:
                     error: API key sent over plain HTTP; use https://
         '429':
           description: |
-            A rate limit with `Retry-After`, or without it a lookup with no key
-            past its address's daily allowance, which a free API key answers past.
-            A paid plan's overage cap is never a `429` by itself: it answers `200`
-            with the basics and `cap_reached` `true`, and a burst past it is
-            rate limited as a free one is.
+            A rate limit with `Retry-After`, or without it a spent quota: the
+            key's organization has used its quota, or a paid plan's overage cap,
+            until it resets or the organization turns on overage or raises the
+            cap in Billing.
           headers:
             Retry-After:
-              description: Seconds to wait before retrying; absent on a spent allowance.
+              description: Seconds to wait before retrying; absent on a spent quota.
               required: false
               schema:
                 type: integer
@@ -684,18 +526,18 @@ paths:
                   summary: The free plan, a burst, sent with Retry-After
                   value:
                     error: rate limit for free lookups exceeded; retry shortly, or use a paid plan
-                keylessSpent:
-                  summary: No API key, past the address's lookups for the day, without Retry-After
+                quotaSpent:
+                  summary: A free-plan key past its organization's quota, without Retry-After
                   value:
                     error: >-
-                      lookups without an API key are used up for today; a free key answers on:
-                      https://app.vpndetection.io/auth/signup
-                cappedRateLimited:
-                  summary: Past a paid plan's overage cap, a burst, sent with Retry-After
+                      this organization's quota is used until it resets; the Data plan answers on,
+                      with every field: https://app.vpndetection.io/billing/plan
+                paidQuotaSpent:
+                  summary: A paid key past its organization's quota or overage cap, without Retry-After
                   value:
                     error: >-
-                      rate limit for lookups past your overage cap exceeded; retry shortly, or raise
-                      the cap in Billing
+                      this organization's quota is used; turn on overage, or raise its cap, in
+                      Billing to keep answering: https://app.vpndetection.io/billing/plan
         '500':
           description: The VPN dataset could not be consulted.
           content:
@@ -705,7 +547,6 @@ paths:
               example:
                 error: lookup failed
       security:
-        - {}
         - apiKeyQuery: []
         - apiKeyHeader: []
         - bearerAuth: []
@@ -726,16 +567,15 @@ paths:
         normalized form. An address that could not be answered sits in `errors`
         with the status and message the single lookup would have given, and
         never disturbs the others: a string that is not an address is a `400`
-        there. An overage cap reached part way through answers the remaining
-        entries with the basics and `cap_reached` `true`, in `results`.
+        there. A quota or overage cap reached part way through refuses each
+        remaining entry, a `429` in `errors`, as the single lookup would.
 
         The call itself fails only for the reasons below, and a `429` on the
-        call carries `Retry-After` unless a lookup with no key is past its
-        address's daily allowance: the batch is admitted or refused whole,
-        never per entry.
+        call always carries `Retry-After`: the batch is admitted or refused
+        whole by the rate limit, never per entry.
 
-        A batch needs a paid plan: without a key the call is refused with `401`,
-        and with a key on the free plan with `402`, unless it names one address,
+        A batch needs a paid plan: a key on the free plan is refused with `402`,
+        unless the batch names one address,
         which is answered as `GET /{ip}` would answer it, under the same rate
         limit. The free plan looks up one address at a time.
       security:
@@ -856,41 +696,26 @@ paths:
                       not-an-ip:
                         status: 400
                         error: not a valid IP address
-                capReached:
-                  summary: >-
-                    A key on a paid plan whose quota or overage cap was already reached, answered
-                    with the basics
+                quotaReached:
+                  summary: A key on a paid plan whose quota closes part way through the batch
                   value:
-                    results:
+                    results: {}
+                    errors:
                       146.70.116.130:
-                        ip: 146.70.116.130
-                        is_bogon: false
-                        is_relay: false
-                        is_tor: false
-                        is_anycast: false
-                        relay: {}
-                        tor: {}
-                        location:
-                          continent: EU
-                          continent_name: Europe
-                          country: AT
-                          country_name: Austria
-                          timezone: Europe/Vienna
-                          currency_code: EUR
-                          currency_name: Euro
-                          currency_symbol: €
-                          flag_emoji: 🇦🇹
-                          flag_unicode: U+1F1E6 U+1F1F9
-                        asn:
-                          asn: 9009
-                          name: M247 Europe SRL
-                          domain: m247global.com
-                          prefix: 146.70.116.0/24
-                          country: RO
-                          rpki_status: not_found
-                        hostname: ''
-                        cap_reached: true
-                    errors: {}
+                        status: 429
+                        error: >-
+                          this organization's quota is used; turn on overage, or raise its cap, in
+                          Billing to keep answering: https://app.vpndetection.io/billing/plan
+                freeQuotaSpent:
+                  summary: A free-plan key's batch of one, past its organization's quota
+                  value:
+                    results: {}
+                    errors:
+                      8.8.8.8:
+                        status: 429
+                        error: >-
+                          this organization's quota is used until it resets; the Data plan answers
+                          on, with every field: https://app.vpndetection.io/billing/plan
                 lookupFailed:
                   summary: The VPN dataset could not be consulted, which fails every entry
                   value:
@@ -914,8 +739,8 @@ paths:
                     error: ips must hold between 1 and 1000 addresses
         '401':
           description: |
-            No API key was presented for more than one address, or the one
-            presented is unknown, revoked, or expired.
+            No API key was presented, or the one presented is unknown, revoked,
+            or expired.
           content:
             application/json:
               schema:
@@ -975,13 +800,10 @@ paths:
         '429':
           description: |
             The rate limit refused the whole call, transient and with
-            `Retry-After`, or a batch of one address with no key is past its
-            address's daily allowance, without it; a reached overage cap answers
-            each entry in a `200` instead, and a burst past it is rate limited as
-            a free one is.
+            `Retry-After`; a spent quota refuses each entry in a `200` instead.
           headers:
             Retry-After:
-              description: Seconds to wait before retrying the call; absent on a spent allowance.
+              description: Seconds to wait before retrying the call; absent on a spent quota.
               required: false
               schema:
                 type: integer
@@ -998,18 +820,6 @@ paths:
                   summary: The free plan's one address, a burst, sent with Retry-After
                   value:
                     error: rate limit for free lookups exceeded; retry shortly, or use a paid plan
-                keylessSpent:
-                  summary: No API key, past the address's lookups for the day, without Retry-After
-                  value:
-                    error: >-
-                      lookups without an API key are used up for today; a free key answers on:
-                      https://app.vpndetection.io/auth/signup
-                cappedRateLimited:
-                  summary: Past a paid plan's overage cap, a burst, sent with Retry-After
-                  value:
-                    error: >-
-                      rate limit for lookups past your overage cap exceeded; retry shortly, or raise
-                      the cap in Billing
   /api/v1/database/list:
     get:
       operationId: listDatabases
@@ -1276,22 +1086,20 @@ paths:
       summary: Plan and usage
       description: |
         Answers what the presented key is, what plan is behind it, and what has
-        been spent against that plan's allowance in the current window.
+        been spent against that plan's quota in its current window.
       responses:
         '200':
           description: |
             The key's entitlements and consumption. On the free plan, Free,
-            usage is the UTC day's lookups answered with every field, against
-            its daily limit, and no hard limit, since nothing stops a lookup past
-            it: the basics have no cap. The daily limit is on the pricing
-            page, never fixed here.
+            usage is the lookups answered with the core answer, against its
+            quota, which is on the pricing page, never fixed here.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Entitlement'
               examples:
                 paid:
-                  summary: A key on a paid plan, uncapped
+                  summary: A key on a paid plan, with no overage cap
                   value:
                     org_id: 85bb51e4-2eb6-4a31-8e4d-02ba8b98fe61
                     apikey:
@@ -1920,9 +1728,8 @@ components:
       type: object
       description: |
         The union of every tier's answer. Every answer carries `ip`, `is_bogon`,
-        the Tor and relay members, `is_anycast`, `hostname`, `location` and
-        `asn`, with or without a key, and `is_vpn` all but a free-plan key's past
-        its day's full answers;
+        the Tor and relay members, `is_anycast`, `hostname`, `location`,
+        `asn` and `is_vpn`;
         each remaining field is present when your tier includes it, and absent
         otherwise. A client that must work across plans should treat an absent
         flag as unknown rather than as `false`.
@@ -1938,14 +1745,13 @@ components:
           description: |
             Whether the address is reserved space (RFC 1918, loopback, link-local,
             documentation ranges and their IPv6 equivalents), answered from the
-            address alone. Every answer, with or without a key.
+            address alone. Every answer.
         is_vpn:
           type: boolean
           description: |
             Whether the address is VPN infrastructure. Keys off presence in the
             VPN dataset, so an unattributed range with no provider is still
-            `true`. Absent from a free-plan key's answer past its day's full
-            answers.
+            `true`.
         is_hosting:
           type: boolean
           description: Whether the address belongs to a hosting or cloud provider. On a paid plan.
@@ -1953,10 +1759,10 @@ components:
           type: boolean
           description: >-
             Whether the address is privacy relay or enterprise web gateway egress, such as iCloud
-            Private Relay or Zscaler. Every answer, with or without a key.
+            Private Relay or Zscaler. Every answer.
         is_tor:
           type: boolean
-          description: Whether the address is a Tor node. Every answer, with or without a key.
+          description: Whether the address is a Tor node. Every answer.
         is_cdn:
           type: boolean
           description: Whether the address belongs to a CDN. On a paid plan.
@@ -1987,7 +1793,7 @@ components:
           type: boolean
           description: >-
             Whether the address is announced from many places at once, as a public DNS resolver's or
-            a CDN's edge is. Every answer, with or without a key.
+            a CDN's edge is. Every answer.
         is_carrier:
           type: boolean
           description: >-
@@ -2023,7 +1829,7 @@ components:
         relay:
           allOf:
             - $ref: '#/components/schemas/ClassDetail'
-          description: Detail for `is_relay`. Empty when false. Every answer, with or without a key.
+          description: Detail for `is_relay`. Empty when false. Every answer.
         tor:
           allOf:
             - $ref: '#/components/schemas/ClassDetail'
@@ -2096,7 +1902,7 @@ components:
           type: string
           description: >-
             The name the address's reverse DNS (PTR) record points to, from our IP RDNS database; an
-            empty string when it has none. Every answer, with or without a key.
+            empty string when it has none. Every answer.
           example: ''
         abuse:
           $ref: '#/components/schemas/AbuseContact'
@@ -2109,12 +1915,10 @@ components:
         cap_reached:
           type: boolean
           description: |
-            On every answer to a key, and on no other: `false` while the answer
-            has every field, `true` once its organization's allowance is used
-            and the answer has the basics: a free-plan key's full answers for
-            the UTC day, or a paid key's quota or overage cap. A paid key's
-            lookups answered past it are not billed, and raising or removing the
-            cap in Billing turns it `false` again.
+            On every answer, `false`: a key past its organization's quota, or a
+            paid key's overage cap, is refused with a `429` rather than answered
+            (since 2026-12-04), and the member stays for the clients that read
+            it.
     BatchLookupRequest:
       type: object
       required:
@@ -2355,7 +2159,7 @@ components:
       type: object
       description: |
         Where the address is: the fields of our IP Country database on every
-        answer, with or without a key, and our IP Geolocation database's finer
+        answer, and our IP Geolocation database's finer
         ones on a paid plan. Each field your plan includes is present whenever
         the object is, so an address in no country, or a private one, answers
         empty strings and zeros.
@@ -2456,8 +2260,7 @@ components:
     Asn:
       type: object
       description: |
-        The autonomous system that announces the address. Every answer, with or
-        without a key.
+        The autonomous system that announces the address. Every answer.
         Each field is present whenever the object is: `asn` is 0 and the rest
         empty where no announcement covers the address.
       required:
@@ -3302,8 +3105,7 @@ components:
           description: |
             The plan the organization is on, as an identifier that is never
             renamed or reused: `free` for the free plan, or a paid plan's key.
-            Compare against it and show `name`. On `free`, usage counts the UTC
-            day's lookups answered with every field. The Data plan is a key
+            Compare against it and show `name`. The Data plan is a key
             per quota (`data_1`, `data_2` and on), each named Data.
           example: data_4
         name:
@@ -3350,24 +3152,23 @@ components:
           format: int64
           nullable: true
           description: |
-            Where full answers stop: past it, a paid key is answered with
-            the basics and `cap_reached: true`, uncharged, until the
-            window ends or the cap is raised. NULL means never, which is the
-            normal state of an uncapped paid plan and is not the same as zero.
+            Where the plan's answers stop: past it, a key is refused with a
+            `429` without `Retry-After`, uncharged, until the window ends or
+            the cap is raised. On the free plan it is the quota. NULL means
+            never, which is the
+            normal state of a paid plan with no overage cap and is not the same as zero.
             Above the quota and below this, requests are served and billed as
             overage.
         window_start:
           type: string
           format: date-time
           description: |
-            When the current allowance period began. On the free plan, the
-            start of the UTC day.
+            When the current quota's window began.
         window_end:
           type: string
           format: date-time
           description: |
-            When the allowance next resets. On the free plan, the start of the
-            next UTC day.
+            When the quota next resets.
     EntitlementError:
       type: object
       required:

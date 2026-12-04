@@ -81,8 +81,8 @@ final class Core
      * Classify one request. Answers null when `skip` claimed it.
      *
      * A failed LOOKUP is not thrown: it lands on `Lookup::$error` and the request is
-     * let through. A capped one is a failed lookup too (`quota_exceeded`, with the answer as the
-     * error's `result`): nothing is attached and no condition is evaluated, `failClosed` refuses
+     * let through. One whose answer carries `capReached` (none does today) is a failed lookup too
+     * (`quota_exceeded`, with the answer as the error's `result`): nothing is attached and no condition is evaluated, `failClosed` refuses
      * the request, and an error-level message says so at most once a minute. What CAN throw is a
      * misconfiguration - a condition naming a member
      * the plan does not serve, with `onMissingField` set to throw.
@@ -271,8 +271,8 @@ final class Core
         return array_sum(array_map('strlen', $agents)) ?: 1;
     }
 
-    // The one loud signal a site that fails open gets: every request is let through with no answer
-    // while the organization's lookups with every field are used up, so it says so at error level,
+    // The one loud signal a site that fails open gets when a lookup's answer carries `cap_reached`
+    // (none does today): every request is let through with no answer, so it says so at error level,
     // once a minute however many requests are capped.
     private function reportCapped(VPNDetectionException $error): void
     {
@@ -303,7 +303,7 @@ final class Core
         $this->reportGap(
             'allowBots sent the request\'s User-Agent, but the answer carried no user_agent '
             . 'verdict, which your plan does not include, so no verified crawler is let through. '
-            . 'Only an answer with every field, on a paid plan or a free key\'s full answers, carries it.'
+            . 'Only an answer with every field, on a paid plan, carries it.'
         );
     }
 

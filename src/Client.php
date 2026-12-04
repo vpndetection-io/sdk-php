@@ -27,6 +27,10 @@ use VPNDetection\Internal\Model\LookupResponse;
 /**
  * A client for the VPNDetection API.
  *
+ * Create a free API key in the console and pass it in: a free key answers the core answer on its
+ * organization's quota, and the Data plan answers every field. A database download needs a key
+ * carrying the `db.download` scope; the `$oauth` calls take none.
+ *
  * The cache is per instance, so an answer is never shared between two clients
  * holding different API keys and therefore entitled to different fields. A
  * PSR-16 store given as `cacheStore` is shared, and keys its entries by the API
@@ -119,13 +123,14 @@ final class Client
      * A bogon is answered locally and never reaches the network. Everything else
      * is served, then cached for this instance.
      *
-     * An answer with `capReached` true, which a key gets once its organization's lookups
-     * with every field are used, raises `CapReachedException` instead, never retried:
-     * its `result` holds the answer, which has the basics. The cache holds it for a
-     * minute at most and raises it again on every hit. No option turns that off.
+     * A key past its organization's quota gets a `429` without `Retry-After`, which raises
+     * `quota_exceeded` and is never retried until the quota resets. An answer whose `capReached`
+     * is true (none is today) raises `CapReachedException` instead, never retried: its `result`
+     * holds the answer. The cache holds it for a minute at most and raises it again on every
+     * hit. No option turns that off.
      *
-     * `userAgent` is the `User-Agent` of the request you are deciding on: with
-     * every field the answer then carries `userAgent`, whose bot it names and
+     * `userAgent` is the `User-Agent` of the request you are deciding on: on a paid
+     * plan the answer then carries `userAgent`, whose bot it names and
      * whether this address bears that out. An empty one is none. The answer is
      * cached apart from the address's plain answer and from another agent's.
      *
@@ -143,7 +148,7 @@ final class Client
      * Classify the address this client is calling from.
      *
      * The same answer `lookup` would give for that address, at the same cost
-     * against your allowance. The address is the one our edge observed, so a
+     * against your quota. The address is the one our edge observed, so a
      * call made through a proxy or a VPN reports the exit it left through -
      * usually the point of asking.
      *
@@ -175,14 +180,8 @@ final class Client
      * `myIp` and means something quite different: one is which address you are
      * calling FROM, the other is what the key you are calling WITH may spend.
      *
-     * Unlike a lookup there is no useful unauthenticated answer, so a client
-     * built without an API key gets an unauthorized error rather than a partial
-     * one.
-     *
-     * Usage counts against the ALLOWANCE WINDOW - on a paid plan the
-     * anniversary of the subscription, not the calendar month and not the
-     * billing period, and on the free plan the UTC day - and it is the
-     * same number a lookup is gated on. It can lag by a few seconds, because
+     * Usage counts against your organization's quota, from `windowStart` to
+     * `windowEnd`, and it is the same number a lookup is gated on. It can lag by a few seconds, because
      * requests are counted in memory and flushed in aggregate.
      *
      * Deliberately NOT cached: the whole point is what has been spent, and a
@@ -213,13 +212,13 @@ final class Client
      * to line two lists up. An address that fails carries its error as its value,
      * so one bad entry cannot lose the rest of the answers: the API reports a
      * per-entry failure with the status the single lookup would have answered,
-     * and a chunk that fails as a whole marks every address in it. The batch
-     * endpoint needs a paid plan: without a key every address in a request of
-     * two or more carries an `Unauthorized` error, and a free-plan key's request
-     * of two or more a `BadRequest` (HTTP 402). A request of one address is
-     * answered as its lookup would be. An entry with `capReached` true is that
-     * address's `CapReachedException`, carrying the entry's answer as `result`,
-     * fresh or from the cache; the other entries are answered.
+     * and a chunk that fails as a whole marks every address in it, so an address
+     * past the organization's quota carries `QuotaExceeded`. The batch endpoint
+     * needs a paid plan: a free-plan key's request of two or more carries a
+     * `BadRequest` (HTTP 402) for every address. A request of one address is
+     * answered as its lookup would be. An entry whose `capReached` is true (none
+     * is today) is that address's `CapReachedException`, carrying the entry's
+     * answer as `result`, fresh or from the cache; the other entries are answered.
      *
      * `userAgents` maps an address, as you pass it in `$ips`, to the `User-Agent`
      * of the request you are deciding on, as `lookup` takes one; an address

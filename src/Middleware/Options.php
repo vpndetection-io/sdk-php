@@ -10,8 +10,8 @@ use VPNDetection\Client;
 /**
  * How a middleware behaves.
  *
- * Everything is optional except that you almost certainly want an `apiKey`: the free
- * allowance is counted per source address, and a server is one source address.
+ * Everything is optional, though a server almost certainly wants an `apiKey`: create a free one
+ * in the console.
  */
 final class Options
 {
@@ -68,15 +68,14 @@ final class Options
          * answer's `bot->verified` is true. The agents an address was looked up
          * with are remembered in the client's PSR-16 store where it has one
          * (`cacheStore`), since under PHP-FPM this core lives for one request,
-         * and in the core otherwise. Only an answer with every field
-         * carries a verdict, so a keyless client never lets anything through by
-         * it. Off by default: on, the cache holds an answer per address and
+         * and in the core otherwise. Only an answer with every field, on a paid
+         * plan, carries a verdict. Off by default: on, the cache holds an answer per address and
          * crawler agent rather than per address.
          */
         public readonly bool $allowBots = false,
         /**
-         * Where error-level messages go: a capped lookup, which the client raises as
-         * `quota_exceeded`, at most one a minute per `Core`. Defaults to `error_log`, prefixed
+         * Where error-level messages go: a lookup whose answer carries `capReached` true (none
+         * does today), which the client raises as `quota_exceeded`, at most one a minute per `Core`. Defaults to `error_log`, prefixed
          * `error`; an adapter points it at its framework's logger.
          *
          * @var null|callable(string): void

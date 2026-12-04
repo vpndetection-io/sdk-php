@@ -7,7 +7,7 @@ namespace VPNDetection;
 use DateTimeImmutable;
 use VPNDetection\Internal\Model\EntitlementUsage as WireEntitlementUsage;
 
-/** Consumption against the plan's allowance, in the current window. */
+/** Consumption against your organization's quota, in the current window. */
 final class EntitlementUsage
 {
     public function __construct(
@@ -19,14 +19,16 @@ final class EntitlementUsage
         /** What the plan includes. Zero on a plan that includes none. */
         public readonly int $quota,
         /**
-         * Where we stop serving. Null means NEVER, which is the normal state of
-         * an uncapped paid plan and is not the same as zero. Above the quota and
-         * below this, requests are served and billed as overage.
+         * Where the plan's answers stop: past it, a key is refused with a 429
+         * without Retry-After. On the free plan it is the quota. Null means NEVER,
+         * which is the normal state of a paid plan with no overage cap and is not
+         * the same as zero. Above the quota and below this, requests are served
+         * and billed as overage.
          */
         public readonly ?int $hardLimit,
-        /** When the current allowance period began. */
+        /** When the current quota's window began. */
         public readonly DateTimeImmutable $windowStart,
-        /** When the allowance next resets. */
+        /** When the quota next resets. */
         public readonly DateTimeImmutable $windowEnd,
     ) {
     }

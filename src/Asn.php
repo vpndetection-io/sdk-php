@@ -7,10 +7,10 @@ namespace VPNDetection;
 use VPNDetection\Internal\Model\Asn as WireAsn;
 
 /**
- * The AS announcing the address, on every answer, with or without a key: `asn` is 0 where none does.
+ * The AS announcing the address, on every answer: `asn` is 0 where none does.
  *
  * `type` excepted, a paid plan's, every member is set whenever the object is. `type` is null where
- * the answer leaves it out, as the free plan's and a capped answer do.
+ * the answer leaves it out, as the free plan's does.
  */
 final class Asn
 {
@@ -21,7 +21,7 @@ final class Asn
         public readonly string $name = '',
         /** The AS operator's own registrable domain. */
         public readonly string $domain = '',
-        /** `isp`, `hosting`, `education`, `government` or `business`. On a paid plan or a free key's full answers; null where the answer leaves it out. */
+        /** `isp`, `hosting`, `education`, `government` or `business`. On a paid plan; null where the answer leaves it out. */
         public readonly ?string $type = null,
         /** The announced prefix covering the address, the most specific when several do. */
         public readonly string $prefix = '',

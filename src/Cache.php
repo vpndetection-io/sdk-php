@@ -76,8 +76,8 @@ final class Cache implements AnswerCache
     }
 
     /**
-     * How long an answer stays: the TTL, or at most a minute for one marked `capReached`,
-     * which can change as soon as the organization's full answers for the day, plan or cap do.
+     * How long an answer stays: the TTL, or at most a minute for one marked `capReached`
+     * (none is today), which a reset quota, a change of plan or a raised overage cap ends.
      * Still cached, so a busy process does not send every repeat of an address to the API, and
      * each hit raises `CapReachedException` again.
      */

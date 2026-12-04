@@ -24,7 +24,7 @@ class VPNDetectionException extends RuntimeException
         ?Throwable $previous = null,
         /**
          * The answer a capped lookup came back with, on the `CapReachedException` raised for
-         * one: the basics, which a catch can still use. Null on every other failure.
+         * one, which a catch can still use. Null on every other failure.
          */
         public readonly ?Result $result = null,
     ) {
