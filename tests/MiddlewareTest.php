@@ -213,6 +213,38 @@ final class MiddlewareTest extends TestCase
         }
     }
 
+    /** A condition on `isIspproxy`, or on the detail's `confidence`, blocks a served ISP proxy and passes any other. */
+    public function testABlockConditionOnIsIspproxyBlocksAnIspProxyFromAPublicPeer(): void
+    {
+        $proxy = [
+            'ip' => self::PUBLIC_IP, 'is_vpn' => false, 'is_ispproxy' => true,
+            'ispproxy' => ['provider' => 'brightdata', 'provider_name' => 'Bright Data',
+                'first_seen' => '2026-12-01', 'last_seen' => '2026-12-03', 'confidence' => 'medium'],
+        ];
+        $other = ['ip' => self::PUBLIC_IP, 'is_vpn' => false, 'is_ispproxy' => false, 'ispproxy' => new \stdClass()];
+        foreach ([['isIspproxy' => true], ['ispproxy' => ['confidence' => ['high', 'medium']]]] as $condition) {
+            foreach ([[$proxy, true], [$other, false]] as [$body, $blocked]) {
+                $stub = self::serving($body);
+                $warned = [];
+                $core = self::core(new MwOptions(
+                    client: self::client($stub),
+                    ipSelector: fn (Req $r): string => self::PUBLIC_IP,
+                    blockCondition: $condition,
+                    onWarn: function (string $m) use (&$warned): void {
+                        $warned[] = $m;
+                    },
+                ));
+                $lookup = $core->evaluate(new Req());
+                $why = json_encode($condition) . ($blocked ? ' on an ISP proxy' : ' on any other');
+                self::assertNotNull($lookup, $why);
+                self::assertNull($lookup->error, $why);
+                self::assertSame($blocked, $lookup->blocked, $why);
+                self::assertSame([], $warned, "{$why}: no plan gap");
+                self::assertSame(['/' . self::PUBLIC_IP], $stub->calls, "{$why}: the peer was looked up");
+            }
+        }
+    }
+
     /**
      * The free plan leaves out the AS's `type`, which `Asn` reads as null, and `isBot`: a condition on
      * either is a plan gap, reported by its path, and never matches, a stored answer's included.
@@ -399,13 +431,147 @@ final class MiddlewareTest extends TestCase
         }
     }
 
-    public function testAnUncappedLookupLogsNothingAtErrorLevel(): void
+    /**
+     * A key past its quota is refused with a `429` `quota_exceeded`, no `Retry-After` and no answer to
+     * carry: the same failed lookup as a capped one. The request passes with nothing attached and no
+     * condition evaluated, `failClosed` refuses it, and an error-level message naming quota_exceeded
+     * goes out at most once a minute per core, however many requests are refused.
+     */
+    public function testASpentQuotaIsAFailedLookupLoggedAtErrorLevelOnceAMinute(): void
+    {
+        $case = self::corpus()['quotaSpent'];
+        $expect = $case['expect'];
+        self::assertSame(429, $case['status']);
+        self::assertSame([], $case['headers'], 'a spent quota carries no Retry-After');
+        /** @var array<mixed> $condition */
+        $condition = self::toIdiom($case['condition']);
+
+        foreach ([false, true] as $failClosed) {
+            $logged = [];
+            $warned = [];
+            $stub = new Stub(Stub::lookups(['146.70.116.130' => [
+                'status' => $case['status'], 'headers' => $case['headers'], 'body' => $case['body'],
+            ]]));
+            $core = self::core(new MwOptions(
+                client: new Client(new Options(cache: false, retries: 3, httpClient: $stub->client)),
+                ipSelector: fn (Req $r): string => '146.70.116.130',
+                blockCondition: $condition,
+                failClosed: $failClosed,
+                onMissingField: 'throw',
+                onWarn: function (string $m) use (&$warned): void {
+                    $warned[] = $m;
+                },
+                onError: function (string $m) use (&$logged): void {
+                    $logged[] = $m;
+                },
+            ));
+            $now = 1_000_000.0;
+            (new \ReflectionProperty(Core::class, 'clock'))->setValue($core, static function () use (&$now): float {
+                return $now;
+            });
+            $why = $failClosed ? 'failClosed' : 'fail open';
+
+            $lookup = $core->evaluate(new Req());
+
+            self::assertNotNull($lookup, $why);
+            self::assertSame(
+                !$expect[$failClosed ? 'failClosed' : 'failOpen']['passes'],
+                $lookup->blocked,
+                "{$why}: blocked",
+            );
+            self::assertNull($lookup->result, "{$why}: nothing is attached");
+            self::assertSame($expect['failOpen']['attached'], $lookup->result !== null, "{$why}: attached");
+            self::assertSame('quota_exceeded', $lookup->error?->kind->value, $why);
+            self::assertNull($lookup->error?->result, "{$why}: a spent quota carries no answer");
+            self::assertCount(1, $stub->calls, "{$why}: a spent quota is never retried");
+            self::assertSame([], $warned, "{$why}: nothing is a warning");
+            self::assertCount(1, $logged, "{$why}: one error-level message");
+            self::assertStringContainsString($expect['log']['names'], $logged[0], $why);
+
+            // Within the minute, any number of refused requests log nothing more.
+            $now += $expect['log']['atMostPerSeconds'] - 1;
+            for ($i = 0; $i < 5; $i++) {
+                self::assertSame($failClosed, $core->evaluate(new Req())?->blocked, $why);
+            }
+            self::assertCount(1, $logged, "{$why}: at most once a minute");
+
+            $now += 1;
+            $core->evaluate(new Req());
+            self::assertCount(2, $logged, "{$why}: a minute on, it says so again");
+        }
+    }
+
+    /** A capped answer and a spent quota are one limiter: a minute holds one message between them. */
+    public function testACappedAnswerAndASpentQuotaShareTheOnceAMinuteLimit(): void
+    {
+        $corpus = json_decode(
+            (string) file_get_contents(__DIR__ . '/../testdata/testdata.json'),
+            false,
+            512,
+            JSON_THROW_ON_ERROR
+        )->middleware;
+        $capped = ['status' => 200, 'body' => (array) $corpus->capped->body];
+        $spent = ['status' => 429, 'headers' => (array) $corpus->quotaSpent->headers, 'body' => (array) $corpus->quotaSpent->body];
+
+        foreach (['capped first' => [$capped, $spent], 'spent first' => [$spent, $capped]] as $why => [$first, $second]) {
+            $logged = [];
+            $stub = new Stub(Stub::lookups(['146.70.116.130' => [$first, $second]]));
+            $core = self::core(new MwOptions(
+                client: new Client(new Options(cache: false, retries: 0, httpClient: $stub->client)),
+                ipSelector: fn (Req $r): string => '146.70.116.130',
+                blockCondition: ['isVpn' => true],
+                onError: function (string $m) use (&$logged): void {
+                    $logged[] = $m;
+                },
+            ));
+            $now = 1_000_000.0;
+            (new \ReflectionProperty(Core::class, 'clock'))->setValue($core, static function () use (&$now): float {
+                return $now;
+            });
+
+            $core->evaluate(new Req());
+            $now += 30;
+            $core->evaluate(new Req());
+
+            self::assertCount(2, $stub->calls, $why);
+            self::assertCount(1, $logged, "{$why}: the two never log twice in a minute");
+
+            $now += 30;
+            $core->evaluate(new Req());
+            self::assertCount(2, $logged, "{$why}: a minute after the first, it says so again");
+        }
+    }
+
+    /** A throttle is a `429` too, told apart by its `Retry-After`: it is not a spent quota, so it logs nothing. */
+    public function testAThrottledLookupLogsNothingAtErrorLevel(): void
+    {
+        $logged = [];
+        $stub = new Stub(Stub::lookups(['146.70.116.130' => [
+            'status' => 429, 'headers' => ['Retry-After' => '1'], 'body' => ['error' => 'slow down'],
+        ]]));
+        $core = self::core(new MwOptions(
+            client: self::client($stub),
+            ipSelector: fn (Req $r): string => '146.70.116.130',
+            blockCondition: ['isVpn' => true],
+            onError: function (string $m) use (&$logged): void {
+                $logged[] = $m;
+            },
+        ));
+
+        $lookup = $core->evaluate(new Req());
+
+        self::assertSame('rate_limited', $lookup?->error?->kind->value);
+        self::assertSame([], $logged);
+    }
+
+    public function testALookupThatIsNotAQuotaFailureLogsNothingAtErrorLevel(): void
     {
         foreach ([
             'a full answer' => [200, ['ip' => '146.70.116.130', 'is_vpn' => false, 'cap_reached' => false]],
             'a keyless answer' => [200, ['ip' => '146.70.116.130', 'is_vpn' => false]],
-            'a spent keyless day' => [429, ['error' => 'the free allowance for this address is spent']],
             'an outage' => [500, ['error' => 'boom']],
+            'a bad request' => [400, ['error' => 'not a valid IP address']],
+            'a rejected key' => [401, ['error' => 'invalid API key']],
         ] as $why => [$status, $body]) {
             $logged = [];
             $core = self::core(new MwOptions(

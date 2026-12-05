@@ -32,8 +32,8 @@ final class Core
     private const AGENTS_MAX_ADDRESSES = 10_000;
     private const AGENTS_MAX_BYTES = 4_000_000;
 
-    /** The least time between two error-level messages about a capped lookup, in seconds. */
-    private const CAPPED_LOG_SECONDS = 60;
+    /** The least time between two error-level messages about a spent quota, in seconds. */
+    private const QUOTA_LOG_SECONDS = 60;
 
     private readonly Client $client;
     /** @var callable(mixed): ?string */
@@ -49,8 +49,8 @@ final class Core
      */
     private array $agents = [];
     private int $agentBytes = 0;
-    /** When a capped lookup was last logged, as the clock reads, or null before the first. */
-    private ?float $cappedLoggedAt = null;
+    /** When a spent quota was last logged, as the clock reads, or null before the first. */
+    private ?float $quotaLoggedAt = null;
     /** @var \Closure(): float Seconds, read for the once-a-minute bound; a test swaps it. */
     private \Closure $clock;
 
@@ -81,11 +81,11 @@ final class Core
      * Classify one request. Answers null when `skip` claimed it.
      *
      * A failed LOOKUP is not thrown: it lands on `Lookup::$error` and the request is
-     * let through. One whose answer carries `capReached` (none does today) is a failed lookup too
-     * (`quota_exceeded`, with the answer as the error's `result`): nothing is attached and no condition is evaluated, `failClosed` refuses
-     * the request, and an error-level message says so at most once a minute. What CAN throw is a
-     * misconfiguration - a condition naming a member
-     * the plan does not serve, with `onMissingField` set to throw.
+     * let through. A key past its quota is one (`quota_exceeded`, a `429` with no answer, or an
+     * answer carrying `capReached`, none does today, as the error's `result`): nothing is attached
+     * and no condition is evaluated, `failClosed` refuses the request, and an error-level message
+     * says so at most once a minute. What CAN throw is a misconfiguration - a condition naming a
+     * member the plan does not serve, with `onMissingField` set to throw.
      *
      * @param ?string $userAgent The request's own `User-Agent` header, sent with the
      *     lookup when `allowBots` is on and it names a crawler; any other, null or
@@ -125,8 +125,8 @@ final class Core
         try {
             $result = $this->client->lookup($ip, $agent === '' ? [] : ['userAgent' => $agent]);
         } catch (VPNDetectionException $error) {
-            if ($error->kind === ErrorKind::QuotaExceeded && $error->result !== null) {
-                $this->reportCapped($error);
+            if ($error->kind === ErrorKind::QuotaExceeded) {
+                $this->reportQuotaExceeded($error);
             }
             return new Lookup(blocked: $this->options->failClosed, ip: $ip, error: $error);
         }
@@ -271,16 +271,16 @@ final class Core
         return array_sum(array_map('strlen', $agents)) ?: 1;
     }
 
-    // The one loud signal a site that fails open gets when a lookup's answer carries `cap_reached`
-    // (none does today): every request is let through with no answer, so it says so at error level,
-    // once a minute however many requests are capped.
-    private function reportCapped(VPNDetectionException $error): void
+    // The one loud signal a site that fails open gets when its key is past its quota, a `429` with
+    // no answer or an answer carrying `cap_reached` (none does today): every request is let through
+    // with no answer, so it says so at error level, once a minute however many are refused.
+    private function reportQuotaExceeded(VPNDetectionException $error): void
     {
         $now = ($this->clock)();
-        if ($this->cappedLoggedAt !== null && $now - $this->cappedLoggedAt < self::CAPPED_LOG_SECONDS) {
+        if ($this->quotaLoggedAt !== null && $now - $this->quotaLoggedAt < self::QUOTA_LOG_SECONDS) {
             return;
         }
-        $this->cappedLoggedAt = $now;
+        $this->quotaLoggedAt = $now;
         $message = sprintf(
             '%s: %s. %s',
             ErrorKind::QuotaExceeded->value,
