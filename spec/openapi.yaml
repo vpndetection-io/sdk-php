@@ -137,6 +137,7 @@ paths:
                     is_resproxy: false
                     is_dcproxy: false
                     is_mobproxy: false
+                    is_ispproxy: false
                     is_pubproxy: false
                     is_anycast: false
                     is_carrier: false
@@ -163,6 +164,7 @@ paths:
                     resproxy: {}
                     dcproxy: {}
                     mobproxy: {}
+                    ispproxy: {}
                     pubproxy: {}
                     carrier: {}
                     satellite: {}
@@ -230,6 +232,7 @@ paths:
                     is_resproxy: false
                     is_dcproxy: false
                     is_mobproxy: false
+                    is_ispproxy: false
                     is_pubproxy: false
                     is_anycast: false
                     is_carrier: false
@@ -248,6 +251,7 @@ paths:
                     resproxy: {}
                     dcproxy: {}
                     mobproxy: {}
+                    ispproxy: {}
                     pubproxy: {}
                     carrier: {}
                     satellite: {}
@@ -621,6 +625,7 @@ paths:
                         is_resproxy: false
                         is_dcproxy: false
                         is_mobproxy: false
+                        is_ispproxy: false
                         is_pubproxy: false
                         is_anycast: false
                         is_carrier: false
@@ -639,6 +644,7 @@ paths:
                         resproxy: {}
                         dcproxy: {}
                         mobproxy: {}
+                        ispproxy: {}
                         pubproxy: {}
                         carrier: {}
                         satellite: {}
@@ -1784,6 +1790,12 @@ components:
         is_mobproxy:
           type: boolean
           description: Whether the address was seen in a mobile proxy pool. On a paid plan.
+        is_ispproxy:
+          type: boolean
+          description: >-
+            Whether the address is one an ISP proxy service sells or runs on: a proxy server in a
+            datacenter, on address space an internet service provider registers or announces. On a
+            paid plan.
         is_pubproxy:
           type: boolean
           description: >-
@@ -1857,6 +1869,10 @@ components:
           allOf:
             - $ref: '#/components/schemas/ProxyDetail'
           description: Detail for `is_mobproxy`. Empty when false. On a paid plan.
+        ispproxy:
+          allOf:
+            - $ref: '#/components/schemas/IspproxyDetail'
+          description: Detail for `is_ispproxy`. Empty when false. On a paid plan.
         pubproxy:
           allOf:
             - $ref: '#/components/schemas/PubproxyDetail'
@@ -2098,6 +2114,49 @@ components:
           type: integer
           description: How many distinct proxy networks this address was seen in.
           example: 2
+    IspproxyDetail:
+      type: object
+      description: |
+        The address in ISP Proxy IP: a proxy server in a datacenter, on address space an
+        internet service provider registers or announces, listed at least once in the
+        last 90 days. An address no longer listed keeps its flag and the values of its
+        last day listed, so `last_seen` is what says how recent they are. Every key is
+        present when the object is populated; the object is `{}` when its flag is false.
+      properties:
+        provider:
+          type: string
+          description: The proxy network's ID, or an empty string where unattributed.
+          example: brightdata
+        provider_name:
+          type: string
+          description: |
+            The name the provider catalog gives the proxy network; an empty string where
+            the catalog names none or the address is unattributed.
+          example: Bright Data
+        first_seen:
+          type: string
+          format: date
+          description: The first day the address was listed as an ISP proxy, kept while it stays listed.
+          example: '2026-12-03'
+        last_seen:
+          type: string
+          format: date
+          description: |
+            The last day the address was listed as an ISP proxy, earlier than the newest
+            day once it is no longer listed.
+          example: '2026-12-03'
+        confidence:
+          type: string
+          enum:
+            - high
+            - medium
+            - low
+          description: |
+            How strongly the address is known to be an ISP proxy: `high` where a proxy
+            service is known to sell or run it, `medium` where it runs as a proxy server
+            whose seller isn't known, `low` where it shares a leased block with such
+            addresses.
+          example: high
     PubproxyDetail:
       type: object
       description: |

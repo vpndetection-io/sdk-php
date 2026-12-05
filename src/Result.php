@@ -126,6 +126,14 @@ final class Result
          * the plan does not include it, empty for a bogon. On a paid plan.
          */
         public readonly ?UserAgentVerdict $userAgent = null,
+        /**
+         * Whether the address is one an ISP proxy service sells or runs on: a proxy server in a
+         * datacenter, on address space an internet service provider registers or announces. On a
+         * paid plan.
+         */
+        public readonly ?bool $isIspproxy = null,
+        /** ISP Proxy IP's row, empty when `isIspproxy` is false. On a paid plan. */
+        public readonly ?IspproxyDetail $ispproxy = null,
     ) {
     }
 
@@ -152,6 +160,7 @@ final class Result
             isResproxy: $w->getIsResproxy(),
             isDcproxy: $w->getIsDcproxy(),
             isMobproxy: $w->getIsMobproxy(),
+            isIspproxy: $w->getIsIspproxy(),
             isPubproxy: $w->getIsPubproxy(),
             vpn: $w->getVpn() === null ? null : VpnDetail::fromWire($w->getVpn()),
             hosting: $w->getHosting() === null ? null : ClassDetail::fromWire($w->getHosting()),
@@ -161,6 +170,7 @@ final class Result
             resproxy: $w->getResproxy() === null ? null : ProxyDetail::fromWire($w->getResproxy()),
             dcproxy: $w->getDcproxy() === null ? null : ProxyDetail::fromWire($w->getDcproxy()),
             mobproxy: $w->getMobproxy() === null ? null : ProxyDetail::fromWire($w->getMobproxy()),
+            ispproxy: $w->getIspproxy() === null ? null : IspproxyDetail::fromWire($w->getIspproxy()),
             pubproxy: $w->getPubproxy() === null ? null : PubproxyDetail::fromWire($w->getPubproxy()),
             raw: $raw,
             location: $w->getLocation() === null ? null : Location::fromWire($w->getLocation()),

@@ -33,7 +33,7 @@ echo $result->asn->name;              // who runs the announcing network
 
 ### On the Data plan
 
-The Data plan answers every field on every lookup: `is_hosting`, `is_cdn` and the four proxy flags as well, `is_bot` (whether an automated client such as a crawler uses the address), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the AS's type, city-level `location`, the `company` and the `abuse` contact, the `bot` detail (whose bot, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. A lookup raises `quota_exceeded` once the organization has spent its quota, or a paid key has reached its overage cap ([a spent quota](#a-spent-quota)).
+The Data plan answers every field on every lookup: `is_hosting`, `is_cdn` and the five proxy flags as well, among them `is_ispproxy` (an ISP proxy: a proxy server in a datacenter, on address space an internet service provider registers or announces; the detail behind it is `ispproxy`), `is_bot` (whether an automated client such as a crawler uses the address), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the AS's type, city-level `location`, the `company` and the `abuse` contact, the `bot` detail (whose bot, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. A lookup raises `quota_exceeded` once the organization has spent its quota, or a paid key has reached its overage cap ([a spent quota](#a-spent-quota)).
 
 ```php
 $result = $client->lookup('45.83.91.1');
@@ -308,7 +308,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot`, the carrier, satellite and service flags, `company`, `abuse`, `bot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. Every answer to a key carries `capReached`, `false` today ([above](#a-spent-quota)). A field your key does not include is `null`, which is not the same answer as `false`: `null` means "not in your plan", `false` means "checked, and no". That includes `isVpn` and `asn->type` wherever an answer leaves them out: they read `null`, never `false` or `''`.
+The free plan leaves out `isHosting`, `isCdn`, the five proxy flags (`isIspproxy` and `ispproxy` among them), `isBot`, the carrier, satellite and service flags, `company`, `abuse`, `bot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. Every answer to a key carries `capReached`, `false` today ([above](#a-spent-quota)). A field your key does not include is `null`, which is not the same answer as `false`: `null` means "not in your plan", `false` means "checked, and no". That includes `isVpn` and `asn->type` wherever an answer leaves them out: they read `null`, never `false` or `''`.
 
 ```php
 $result->isHosting ?? false;   // when you only want the flag

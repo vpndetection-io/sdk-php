@@ -55,7 +55,8 @@ final class ClientTest extends TestCase
         $flags = [
             'is_hosting' => 'isHosting', 'is_relay' => 'isRelay', 'is_tor' => 'isTor',
             'is_cdn' => 'isCdn', 'is_resproxy' => 'isResproxy', 'is_dcproxy' => 'isDcproxy',
-            'is_mobproxy' => 'isMobproxy', 'is_pubproxy' => 'isPubproxy', 'is_anycast' => 'isAnycast',
+            'is_mobproxy' => 'isMobproxy', 'is_ispproxy' => 'isIspproxy', 'is_pubproxy' => 'isPubproxy',
+            'is_anycast' => 'isAnycast',
             'is_carrier' => 'isCarrier', 'is_satellite' => 'isSatellite', 'is_ssh' => 'isSsh',
             'is_smtp' => 'isSmtp', 'is_web' => 'isWeb', 'is_dns_resolver' => 'isDnsResolver',
             'is_bittorrent' => 'isBittorrent', 'is_bot' => 'isBot',
@@ -63,8 +64,9 @@ final class ClientTest extends TestCase
         $details = [
             'vpn' => 'vpn', 'hosting' => 'hosting', 'relay' => 'relay', 'tor' => 'tor', 'cdn' => 'cdn',
             'resproxy' => 'resproxy', 'dcproxy' => 'dcproxy', 'mobproxy' => 'mobproxy',
-            'pubproxy' => 'pubproxy', 'carrier' => 'carrier', 'satellite' => 'satellite', 'ssh' => 'ssh',
-            'smtp' => 'smtp', 'dns_resolver' => 'dnsResolver', 'bittorrent' => 'bittorrent', 'bot' => 'bot',
+            'ispproxy' => 'ispproxy', 'pubproxy' => 'pubproxy', 'carrier' => 'carrier',
+            'satellite' => 'satellite', 'ssh' => 'ssh', 'smtp' => 'smtp', 'dns_resolver' => 'dnsResolver',
+            'bittorrent' => 'bittorrent', 'bot' => 'bot',
         ];
 
         $body = ['ip' => '9.9.9.1', 'is_vpn' => false];

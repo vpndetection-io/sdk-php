@@ -43,6 +43,10 @@ final class Staging
         'resproxy' => ['required' => self::PROXY_KEYS, 'optional' => []],
         'dcproxy' => ['required' => self::PROXY_KEYS, 'optional' => []],
         'mobproxy' => ['required' => self::PROXY_KEYS, 'optional' => []],
+        'ispproxy' => [
+            'required' => ['provider', 'provider_name', 'first_seen', 'last_seen', 'confidence'],
+            'optional' => [],
+        ],
         'carrier' => ['required' => ['name', 'mcc', 'mnc', 'country', 'confidence'], 'optional' => []],
         'satellite' => [
             'required' => ['provider', 'provider_name', 'orbit', 'segment', 'country', 'asn', 'confidence'],

@@ -83,6 +83,7 @@ final class Bogon
             isResproxy: false,
             isDcproxy: false,
             isMobproxy: false,
+            isIspproxy: false,
             isPubproxy: false,
             vpn: new VpnDetail(),
             hosting: new ClassDetail(),
@@ -92,6 +93,7 @@ final class Bogon
             resproxy: new ProxyDetail(),
             dcproxy: new ProxyDetail(),
             mobproxy: new ProxyDetail(),
+            ispproxy: new IspproxyDetail(),
             pubproxy: new PubproxyDetail(),
             raw: [],
             location: new Location(
