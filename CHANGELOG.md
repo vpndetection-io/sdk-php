@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.2.1 - 2026-12-05
+
+### Fixes
+
+- Refuse a NaN or infinite cache TTL when the client is built ([`1b62a7a`](https://github.com/vpndetection-io/sdk-php/commit/1b62a7a7334c41cd54c2b75abc01e82beea0fadc))
+
 ## 5.2.0 - 2026-12-05
 
 ### Features
