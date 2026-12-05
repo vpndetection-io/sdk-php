@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.2.0 - 2026-12-05
+
+### Features
+
+- ISP Proxy IP: is_ispproxy and ispproxy on every answer ([`d2785b4`](https://github.com/vpndetection-io/sdk-php/commit/d2785b4b21476053f0407b435cadf4813877932c))
+- Middleware: log a spent quota (429 quota_exceeded) once a minute ([`e370e6e`](https://github.com/vpndetection-io/sdk-php/commit/e370e6eabed61cf5feab37b2c45a98332f3ff86b))
+
 ## 5.1.0 - 2026-11-29
 
 ### Features
