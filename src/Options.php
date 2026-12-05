@@ -14,6 +14,9 @@ use Psr\SimpleCache\CacheInterface;
  */
 final class Options
 {
+    /** The longest TTL, in seconds, a store can be told: well inside the ~9.2e18 an int holds. */
+    private const TTL_CEILING = 9e15;
+
     public function __construct(
         /**
          * Your API key: create a free one in the console. A free key answers the core answer
@@ -68,8 +71,10 @@ final class Options
         if ($cacheStore !== null && !$cache) {
             throw new InvalidArgumentException('cacheStore needs cache: true; leave it out to cache nothing');
         }
-        if ($cacheTtlSeconds <= 0) {
-            throw new InvalidArgumentException('cacheTtlSeconds must be positive');
+        // NaN fails every comparison, so `<= 0` let it through and entries never expired; infinity
+        // did the same in memory but read as 1 s in a store, as did anything past an int's seconds.
+        if (!is_finite($cacheTtlSeconds) || $cacheTtlSeconds <= 0 || $cacheTtlSeconds > self::TTL_CEILING) {
+            throw new InvalidArgumentException('cacheTtlSeconds must be positive and finite, up to 9e15 seconds');
         }
         if ($concurrency < 1) {
             throw new InvalidArgumentException('concurrency must be at least 1');
