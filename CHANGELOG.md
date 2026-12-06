@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.2.2 - 2026-12-06
+
+### Fixes
+
+- Spec 2026.12.05.2: a proxy flag turns false 90 days after the last sighting ([`a98c167`](https://github.com/vpndetection-io/sdk-php/commit/a98c167269ca221a8851ab0ba6776a37c3c15325))
+- Refuse a batch entry that is not a string before anything is sent ([`326e154`](https://github.com/vpndetection-io/sdk-php/commit/326e15488740339620f5aea332ffb3bf772b22de))
+- Refuse a build that ends in a newline before the request ([`8bed80c`](https://github.com/vpndetection-io/sdk-php/commit/8bed80c8f985cc5860a76e8ee3c4dd9032f6ea3f))
+
 ## 5.2.1 - 2026-12-05
 
 ### Fixes
