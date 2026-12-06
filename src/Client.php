@@ -10,6 +10,7 @@ use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\Each;
 use GuzzleHttp\Promise\PromiseInterface;
+use InvalidArgumentException;
 use OutOfBoundsException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -224,10 +225,13 @@ final class Client
      * of the request you are deciding on, as `lookup` takes one; an address
      * without one, or with an empty one, is looked up plainly.
      *
+     * An entry that is not a string is an `InvalidArgumentException`, before anything is looked up or sent.
+     *
      * @param iterable<string> $ips
      * @param array{retries?: int, concurrency?: int, timeout?: float, userAgents?: array<string, ?string>} $options
      *     Per-call overrides.
      * @return array<string, Result|VPNDetectionException> Keyed by address, in input order.
+     * @throws InvalidArgumentException An entry of `$ips` is not a string, or an option is refused.
      */
     public function lookupBatch(iterable $ips, array $options = []): array
     {
@@ -237,6 +241,13 @@ final class Client
 
         $seen = [];
         foreach ($ips as $ip) {
+            // Before anything is looked up or sent: an array or an object is no array key, and a
+            // number, null or `true` would be one, and go out as the address "1" or "".
+            if (!is_string($ip)) {
+                throw new InvalidArgumentException(
+                    sprintf('each address must be a string, not %s', get_debug_type($ip)),
+                );
+            }
             $seen[$ip] = true;
         }
         // An IPv4-mapped address is looked up as the IPv4 address it carries, and its
