@@ -131,6 +131,42 @@ final class DownloadTest extends TestCase
         self::assertSame([], $this->origin->requests());
     }
 
+    // `$` also matches before a final newline, so the spec's pattern let "20261105.0t53s5\n" through
+    // to the wire as `%0A` (measured on 5.2.1).
+    public function testABuildEndingInANewlineIsRefusedBeforeAnyRequest(): void
+    {
+        $client = $this->client(['blobBytes' => self::SMALL]);
+
+        foreach (['downloadUrl', 'downloadBytes'] as $method) {
+            try {
+                $client->database->{$method}('cdn_ip_v1', 'csvgz', "20261105.0t53s5\n");
+                self::fail("{$method} sent a build that ends in a newline");
+            } catch (InvalidArgumentException) {
+            }
+        }
+        try {
+            $client->database->download('cdn_ip_v1', 'csvgz', $this->tmp . '/newline.csv.gz', "20261105.0t53s5\n");
+            self::fail('download sent a build that ends in a newline');
+        } catch (InvalidArgumentException) {
+        }
+        self::assertSame([], $this->origin->requests());
+        self::assertFileDoesNotExist($this->tmp . '/newline.csv.gz');
+    }
+
+    // The generated builders are regenerated wholesale, so a `$` that comes back is caught here.
+    public function testEveryGeneratedPatternCheckEndsAtTheEndOfTheString(): void
+    {
+        $checks = 0;
+        foreach (glob(__DIR__ . '/../src/Internal/Api/*.php') ?: [] as $file) {
+            preg_match_all('~preg_match\("(/\^[^"]*)"~', (string) file_get_contents($file), $found);
+            foreach ($found[1] as $pattern) {
+                $checks++;
+                self::assertStringEndsWith('\\\\z/', $pattern, basename($file) . ' checks ' . $pattern);
+            }
+        }
+        self::assertGreaterThan(0, $checks, 'no generated pattern check was found to guard');
+    }
+
     public function testADestinationThatIsNeitherAPathNorAStreamIsRefusedBeforeAnyRequest(): void
     {
         $client = $this->client(['blobBytes' => self::SMALL]);

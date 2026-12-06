@@ -1057,7 +1057,7 @@ class DatabaseApi
                 'Missing the required parameter $format when calling downloadDatabase'
             );
         }
-        if ($build !== null && !preg_match("/^[0-9]{8}\\.[a-z0-9]{6}$/", $build)) {
+        if ($build !== null && !preg_match("/^[0-9]{8}\\.[a-z0-9]{6}\\z/", $build)) {
             throw new InvalidArgumentException("invalid value for \"build\" when calling DatabaseApi.downloadDatabase, must conform to the pattern /^[0-9]{8}\\.[a-z0-9]{6}$/.");
         }
 

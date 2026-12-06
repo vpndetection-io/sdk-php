@@ -69,6 +69,10 @@ cp -R .gen/src/. src/Internal/
 # A value the API adds to an answer's enum reads as served (scripts/open_enums.py).
 python3 scripts/open_enums.py src/Internal/Model
 
+# A `pattern` the spec gives a parameter is checked with `$`, which PHP also matches before a
+# final newline (scripts/anchor_patterns.py).
+python3 scripts/anchor_patterns.py src/Internal/Api
+
 rm -rf .gen
 echo "regenerated src/Internal from spec/openapi.yaml"
 grep -m1 '^  version:' spec/openapi.yaml
