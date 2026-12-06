@@ -19,7 +19,7 @@ info:
     email: support@vpndetection.io
     url: https://vpndetection.io
   termsOfService: https://vpndetection.io/terms
-  version: 2026.12.04
+  version: 2026.12.05.2
 servers:
   - url: https://api.vpndetection.io
     description: Production
@@ -854,6 +854,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/KeyOverHttp'
+        '503':
+          $ref: '#/components/responses/KeyCheckUnavailable'
       security:
         - apiKeyQuery: []
         - apiKeyHeader: []
@@ -935,7 +937,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '503':
-          description: Licensed, but today's copy has not been published yet
+          description: >-
+            Licensed, but today's copy has not been published yet (`NOT_AVAILABLE`); or your key
+            could not be checked just now (`UNAVAILABLE`), so try again shortly
           content:
             application/json:
               schema:
@@ -1080,6 +1084,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/KeyOverHttp'
+        '503':
+          $ref: '#/components/responses/KeyCheckUnavailable'
       security:
         - apiKeyQuery: []
         - apiKeyHeader: []
@@ -1781,21 +1787,23 @@ components:
             plan.
         is_resproxy:
           type: boolean
-          description: Whether the address was seen in a residential proxy pool. On a paid plan.
+          description: >-
+            Whether the address was seen in a residential proxy pool in the last 90 days. On a paid
+            plan.
         is_dcproxy:
           type: boolean
           description: >-
             Whether the address is one a datacenter proxy service sells or runs on, a proxy
-            company's own ranges included. On a paid plan.
+            company's own ranges included, seen in the last 90 days. On a paid plan.
         is_mobproxy:
           type: boolean
-          description: Whether the address was seen in a mobile proxy pool. On a paid plan.
+          description: Whether the address was seen in a mobile proxy pool in the last 90 days. On a paid plan.
         is_ispproxy:
           type: boolean
           description: >-
             Whether the address is one an ISP proxy service sells or runs on: a proxy server in a
-            datacenter, on address space an internet service provider registers or announces. On a
-            paid plan.
+            datacenter, on address space an internet service provider registers or announces, listed
+            in the last 90 days. On a paid plan.
         is_pubproxy:
           type: boolean
           description: >-
@@ -1846,9 +1854,9 @@ components:
           allOf:
             - $ref: '#/components/schemas/ClassDetail'
           description: |
-            Detail for `is_tor`. Empty when false. Every answer, with or without a
-            key. The tor dataset carries no provider, so `provider` and
-            `provider_name` are always empty strings.
+            Detail for `is_tor`. Empty when false. Every answer. The tor dataset
+            carries no provider, so `provider` and `provider_name` are always
+            empty strings.
         cdn:
           allOf:
             - $ref: '#/components/schemas/ClassDetail'
@@ -2065,10 +2073,10 @@ components:
       type: object
       description: |
         The shared detail shape for the residential, datacenter and mobile proxy
-        families, measured over a rolling 90 day window. An address that leaves
-        the window keeps its flag and the values of its last day in it, so
-        `last_seen` is what says how recent they are. Every key is present when
-        the object is populated; the object is `{}` when its flag is false.
+        families, measured over a rolling 90-day window. An address leaves the
+        window, and its flag turns false, 90 days after its `last_seen`. Every key
+        is present when the object is populated; the object is `{}` when its flag
+        is false.
       properties:
         provider:
           type: string
@@ -2083,32 +2091,25 @@ components:
         first_seen:
           type: string
           format: date
-          description: |
-            The earliest date within the window this address was seen in the
-            pool, as of its last day in the window once it has left.
+          description: The earliest date within the window this address was seen in the pool.
           example: '2026-06-14'
         last_seen:
           type: string
           format: date
-          description: |
-            The most recent date this address was seen in the pool. An address
-            that leaves the window keeps its flag, so this date is what says how
-            recent the sighting is.
+          description: The most recent date this address was seen in the pool, no more than 90 days ago.
           example: '2026-09-02'
         hits:
           type: integer
-          description: |
-            How many times the address was observed in the pool during the
-            window, as of its last day in it once it has left.
+          description: How many times the address was observed in the pool during the window.
           example: 42
         hits_days_pct:
           type: integer
           description: |
             The highest share of the window's days, in percent, on which any
-            one proxy network saw the address, as of its last day in it once it
-            has left. An address several networks share reads its busiest
-            network's share, not the days they saw it on together. A high value
-            means a stable pool member rather than a one-off sighting.
+            one proxy network saw the address. An address several networks share
+            reads its busiest network's share, not the days they saw it on
+            together. A high value means a stable pool member rather than a
+            one-off sighting.
           example: 63
         providers_num:
           type: integer
@@ -2119,9 +2120,9 @@ components:
       description: |
         The address in ISP Proxy IP: a proxy server in a datacenter, on address space an
         internet service provider registers or announces, listed at least once in the
-        last 90 days. An address no longer listed keeps its flag and the values of its
-        last day listed, so `last_seen` is what says how recent they are. Every key is
-        present when the object is populated; the object is `{}` when its flag is false.
+        last 90 days. Its flag turns false 90 days after the last day it was listed. Every
+        key is present when the object is populated; the object is `{}` when its flag is
+        false.
       properties:
         provider:
           type: string
@@ -2161,12 +2162,11 @@ components:
       type: object
       description: |
         The address in Public Proxy IP, open proxies anyone can connect
-        through, measured over a rolling 90 day window. An address that leaves
-        the window keeps its flag and the values of its last day in it, so
-        `last_seen` is what says how recent they are. An address is either
-        end of a proxy, or both: where it listens, and where its traffic
-        leaves from. Every key is present when the object is populated; the
-        object is `{}` when `is_pubproxy` is false.
+        through, measured over a rolling 90-day window. An address leaves the
+        window, and its flag turns false, 90 days after its `last_seen`. An
+        address is either end of a proxy, or both: where it listens, and where
+        its traffic leaves from. Every key is present when the object is
+        populated; the object is `{}` when `is_pubproxy` is false.
       properties:
         entry:
           type: boolean
@@ -2202,17 +2202,14 @@ components:
         last_seen:
           type: string
           format: date
-          description: |
-            The most recent date a proxy on this address was seen. An address
-            that leaves the window keeps its flag, so this date is what says how
-            recent the sighting is.
+          description: The most recent date a proxy on this address was seen, no more than 90 days ago.
           example: '2026-10-17'
         last_usable:
           type: string
           description: |
             The most recent date within the window a request through a proxy on
             this address was answered, as YYYY-MM-DD, or an empty string when
-            none was, as of its last day in the window once it has left.
+            none was.
           example: '2026-10-17'
     Location:
       type: object
@@ -3755,7 +3752,17 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     NotAvailable:
-      description: Today's copy has not been published yet
+      description: >-
+        Today's copy has not been published yet (`NOT_AVAILABLE`); or your key could not be checked
+        just now (`UNAVAILABLE`), so try again shortly
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    KeyCheckUnavailable:
+      description: >-
+        Your key could not be checked just now (`UNAVAILABLE`), which says nothing about the key, so
+        try again shortly
       content:
         application/json:
           schema:

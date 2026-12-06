@@ -12,8 +12,8 @@ use VPNDetection\Internal\Model\IspproxyDetail as WireIspproxyDetail;
  * internet service provider registers or announces.
  *
  * Every property is populated when the object is populated; the whole object is EMPTY
- * (`isEmpty()`) when `isIspproxy` is false. An address no longer listed keeps its flag and the
- * values of its last day listed, so `lastSeen` says how recent they are.
+ * (`isEmpty()`) when `isIspproxy` is false. Its flag turns false 90 days after the last day it
+ * was listed.
  */
 final class IspproxyDetail
 {
