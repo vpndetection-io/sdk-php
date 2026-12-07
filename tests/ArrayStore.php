@@ -20,9 +20,15 @@ final class ArrayStore implements CacheInterface
     /** @var list<null|int|DateInterval> */
     public array $ttls = [];
 
+    /** @var array<string, null|int|DateInterval> The TTL each key was last written with. */
+    public array $ttlByKey = [];
+
     public int $reads = 0;
 
     public bool $failing = false;
+
+    /** Whether a write answers false, as a store that did not keep the value does. */
+    public bool $refusing = false;
 
     public function get(string $key, mixed $default = null): mixed
     {
@@ -34,8 +40,12 @@ final class ArrayStore implements CacheInterface
     public function set(string $key, mixed $value, null|int|DateInterval $ttl = null): bool
     {
         $this->fail();
+        if ($this->refusing) {
+            return false;
+        }
         $this->values[$key] = $value;
         $this->ttls[] = $ttl;
+        $this->ttlByKey[$key] = $ttl;
         return true;
     }
 

@@ -49,12 +49,20 @@ final class Options
         public readonly string $onMissingField = 'warn',
         /** @var null|callable(mixed): bool Skip classification for this request entirely. */
         public readonly mixed $skip = null,
-        /** @var null|callable(string): void Where warnings go. Defaults to error_log. */
+        /**
+         * Where warnings go. Defaults to error_log. Each message goes once an hour across requests
+         * where the client has a PSR-16 store (`cacheStore`), and once per `Core` otherwise, which is
+         * once per request under PHP-FPM.
+         *
+         * @var null|callable(string): void
+         */
         public readonly mixed $onWarn = null,
         /**
          * A PSR-16 cache to keep answers in across requests, such as your
          * framework's: under PHP-FPM or mod_php the client is built for every
-         * request, and its own cache with it. Ignored when `client` is given.
+         * request, and its own cache with it. It also holds the once-a-minute error
+         * log and the once-an-hour warnings across requests. Ignored when `client`
+         * is given: that client's own store, if it has one, serves instead.
          */
         public readonly ?CacheInterface $cacheStore = null,
         /**
@@ -74,9 +82,11 @@ final class Options
          */
         public readonly bool $allowBots = false,
         /**
-         * Where error-level messages go: a lookup whose answer carries `capReached` true (none
-         * does today), which the client raises as `quota_exceeded`, at most one a minute per `Core`. Defaults to `error_log`, prefixed
-         * `error`; an adapter points it at its framework's logger.
+         * Where error-level messages go: a spent quota, a `429` the client raises as `quota_exceeded`
+         * (as it does a lookup whose answer carries `capReached` true, none does today). At most one a
+         * minute across requests where the client has a PSR-16 store (`cacheStore`), and per `Core`
+         * otherwise, which is per request under PHP-FPM. Defaults to `error_log`, prefixed `error`; an
+         * adapter points it at its framework's logger.
          *
          * @var null|callable(string): void
          */

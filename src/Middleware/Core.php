@@ -34,11 +34,23 @@ final class Core
 
     /** The least time between two error-level messages about a spent quota, in seconds. */
     private const QUOTA_LOG_SECONDS = 60;
+    /** The key in the client's PSR-16 store that holds the quota log's minute across requests. */
+    private const QUOTA_LOG_KEY = 'vpndetection.quota_logged';
+    /** How long a warning is held in the client's PSR-16 store, once said: an hour. */
+    private const WARN_TTL_SECONDS = 3600;
+    /** The key prefix of a warning in the client's PSR-16 store: 40 hex of its message's digest follow, inside 64 characters. */
+    private const WARN_KEY = 'vpndetection.warned.';
 
     private readonly Client $client;
     /** @var callable(mixed): ?string */
     private readonly mixed $selector;
-    /** @var array<string, true> */
+    /**
+     * The warnings this instance has given, each once. The first check, and the only one where the client
+     * has no PSR-16 store or the store failed: under PHP-FPM, mod_php and the built-in server this instance
+     * lives for one request, so the store holds the warnings across requests.
+     *
+     * @var array<string, true>
+     */
     private array $warned = [];
     /**
      * The crawler agents each address was looked up with, least recently used first. Kept here
@@ -49,9 +61,12 @@ final class Core
      */
     private array $agents = [];
     private int $agentBytes = 0;
-    /** When a spent quota was last logged, as the clock reads, or null before the first. */
+    /**
+     * When this instance last logged a spent quota, as the clock reads, or null before the first. The bound
+     * where the client has no PSR-16 store or the store failed; with one, the store holds it across requests.
+     */
     private ?float $quotaLoggedAt = null;
-    /** @var \Closure(): float Seconds, read for the once-a-minute bound; a test swaps it. */
+    /** @var \Closure(): float Seconds, read for this instance's once-a-minute bound; a test swaps it. */
     private \Closure $clock;
 
     /** @param callable(mixed): ?string $defaultIpSelector */
@@ -84,8 +99,10 @@ final class Core
      * let through. A key past its quota is one (`quota_exceeded`, a `429` with no answer, or an
      * answer carrying `capReached`, none does today, as the error's `result`): nothing is attached
      * and no condition is evaluated, `failClosed` refuses the request, and an error-level message
-     * says so at most once a minute. What CAN throw is a misconfiguration - a condition naming a
-     * member the plan does not serve, with `onMissingField` set to throw.
+     * says so at most once a minute: across requests where the client has a PSR-16 store (an adapter
+     * passes the framework's), per instance, so per request under PHP-FPM, where it has none. What
+     * CAN throw is a misconfiguration - a condition naming a member the plan does not serve, with
+     * `onMissingField` set to throw.
      *
      * @param ?string $userAgent The request's own `User-Agent` header, sent with the
      *     lookup when `allowBots` is on and it names a crawler; any other, null or
@@ -273,11 +290,17 @@ final class Core
 
     // The one loud signal a site that fails open gets when its key is past its quota, a `429` with
     // no answer or an answer carrying `cap_reached` (none does today): every request is let through
-    // with no answer, so it says so at error level, once a minute however many are refused.
+    // with no answer, so it says so at error level, once a minute however many are refused. The
+    // minute is held in the client's PSR-16 store, since a request builds its own instance; this
+    // instance holds it where there is no store, or it failed.
     private function reportQuotaExceeded(VPNDetectionException $error): void
     {
         $now = ($this->clock)();
-        if ($this->quotaLoggedAt !== null && $now - $this->quotaLoggedAt < self::QUOTA_LOG_SECONDS) {
+        $claim = $this->claimSlot(self::QUOTA_LOG_KEY, self::QUOTA_LOG_SECONDS);
+        if ($claim === false) {
+            return;
+        }
+        if ($claim === null && $this->quotaLoggedAt !== null && $now - $this->quotaLoggedAt < self::QUOTA_LOG_SECONDS) {
             return;
         }
         $this->quotaLoggedAt = $now;
@@ -345,17 +368,47 @@ final class Core
     }
 
     // A misconfiguration is the same on every request, so saying so once is a warning
-    // and saying so a million times is an outage of its own.
+    // and saying so a million times is an outage of its own. Once per instance first, then once
+    // an hour across requests where the client's PSR-16 store holds it, since a request builds
+    // its own instance.
     private function warn(string $message): void
     {
         if (isset($this->warned[$message])) {
             return;
         }
         $this->warned[$message] = true;
+        if ($this->claimSlot(self::WARN_KEY . substr(hash('sha256', $message), 0, 40), self::WARN_TTL_SECONDS) === false) {
+            return;
+        }
         if ($this->options->onWarn !== null) {
             ($this->options->onWarn)($message);
             return;
         }
         error_log("[vpndetection] {$message}");
+    }
+
+    /**
+     * Takes a key in the client's PSR-16 store for `$ttl` seconds, so one request in that time says
+     * something and the rest, in any instance sharing the store, do not. PSR-16 has no compare-and-set,
+     * so two requests racing for a free key can both take it.
+     *
+     * @return ?bool True when this call took the key, false when it was held already, null when the
+     *     client has no store, the store failed or it kept nothing: the caller's own instance decides.
+     */
+    private function claimSlot(string $key, int $ttl): ?bool
+    {
+        $store = $this->client->cacheStore();
+        if ($store === null) {
+            return null;
+        }
+        try {
+            if ($store->get($key) !== null) {
+                return false;
+            }
+            return $store->set($key, 1, $ttl) ? true : null;
+        } catch (\Throwable) {
+            // A store that fails is no reason to fail the request or keep a message back.
+            return null;
+        }
     }
 }

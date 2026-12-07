@@ -266,6 +266,7 @@ final class MiddlewareTest extends TestCase
         $store = new ArrayStore();
         foreach ($cases as $name => [$condition, $message]) {
             foreach ([false, true] as $stored) {
+                self::forgetWarnings($store);
                 $warnings = [];
                 $core = self::core(new MwOptions(
                     client: new Client(new Options(
@@ -320,6 +321,7 @@ final class MiddlewareTest extends TestCase
         $store = new ArrayStore();
         foreach ($conditions as $name => $condition) {
             foreach ([false, true] as $stored) {
+                self::forgetWarnings($store);
                 $warnings = [];
                 $core = self::core(new MwOptions(
                     client: new Client(new Options(
@@ -539,6 +541,182 @@ final class MiddlewareTest extends TestCase
             $now += 30;
             $core->evaluate(new Req());
             self::assertCount(2, $logged, "{$why}: a minute after the first, it says so again");
+        }
+    }
+
+    /** The hour passing, as far as the warnings a store holds are concerned: its answers stay. */
+    private static function forgetWarnings(ArrayStore $store): void
+    {
+        foreach (array_keys($store->values) as $key) {
+            if (str_starts_with($key, 'vpndetection.warned.')) {
+                $store->delete($key);
+            }
+        }
+    }
+
+    private const SPENT_IP = '146.70.116.130';
+
+    /**
+     * One request as PHP-FPM, mod_php and the built-in server serve it: a core, and a client under it, built
+     * afresh over the framework's one PSR-16 store, against an API whose key is past its quota.
+     *
+     * @param list<string> $logged
+     */
+    private static function spentQuotaRequest(Stub $origin, ArrayStore $store, array &$logged): ?Lookup
+    {
+        return self::core(new MwOptions(
+            client: new Client(new Options(retries: 0, cacheStore: $store, httpClient: $origin->client)),
+            ipSelector: fn (Req $r): string => self::SPENT_IP,
+            blockCondition: ['isVpn' => true],
+            onError: function (string $m) use (&$logged): void {
+                $logged[] = $m;
+            },
+        ))->evaluate(new Req());
+    }
+
+    private static function spentQuotaOrigin(): Stub
+    {
+        $case = self::corpus()['quotaSpent'];
+        return new Stub(Stub::lookups([self::SPENT_IP => [
+            'status' => $case['status'], 'headers' => $case['headers'], 'body' => $case['body'],
+        ]]));
+    }
+
+    /**
+     * Each request builds its own core, so a bound kept in the core is a bound of one request: six requests
+     * wrote six lines. The client's PSR-16 store, the framework's cache in an adapter, holds it across them,
+     * for the minute, and another minute is another line.
+     */
+    public function testASpentQuotaIsLoggedOnceAMinuteAcrossRequestsThroughTheClientsStore(): void
+    {
+        $store = new ArrayStore();
+        $origin = self::spentQuotaOrigin();
+        $logged = [];
+
+        foreach ([1, 2, 3] as $n) {
+            $lookup = self::spentQuotaRequest($origin, $store, $logged);
+            self::assertSame('quota_exceeded', $lookup?->error?->kind->value, "request {$n}");
+            self::assertFalse($lookup->blocked, "request {$n}: it fails open");
+        }
+
+        self::assertCount(3, $origin->calls, 'every request asked the API');
+        self::assertCount(1, $logged, 'three requests, one line');
+        self::assertStringContainsString('quota_exceeded', $logged[0]);
+        self::assertSame(['vpndetection.quota_logged' => 60], $store->ttlByKey, 'one namespaced key, held a minute');
+
+        // The key lapsing is the minute passing: the next request says so again, and only the next.
+        $store->delete('vpndetection.quota_logged');
+        self::spentQuotaRequest($origin, $store, $logged);
+        self::spentQuotaRequest($origin, $store, $logged);
+        self::assertCount(2, $logged, 'a minute on, it says so again once');
+    }
+
+    /** A store that is down, or keeps nothing, never breaks a request or silences the line: each core says so once. */
+    public function testAStoreThatFailsLeavesTheQuotaLogToTheCore(): void
+    {
+        foreach (['down' => 'failing', 'keeps nothing' => 'refusing'] as $why => $flag) {
+            $store = new ArrayStore();
+            $store->{$flag} = true;
+            $origin = self::spentQuotaOrigin();
+            $logged = [];
+
+            foreach ([1, 2, 3] as $n) {
+                $lookup = self::spentQuotaRequest($origin, $store, $logged);
+                self::assertSame('quota_exceeded', $lookup?->error?->kind->value, "{$why}: request {$n}");
+            }
+            self::assertCount(3, $logged, "{$why}: each request, a core of its own, says so");
+
+            $core = self::core(new MwOptions(
+                client: new Client(new Options(retries: 0, cacheStore: $store, httpClient: $origin->client)),
+                ipSelector: fn (Req $r): string => self::SPENT_IP,
+                onError: function (string $m) use (&$logged): void {
+                    $logged[] = $m;
+                },
+            ));
+            foreach ([1, 2, 3] as $n) {
+                $core->evaluate(new Req());
+            }
+            self::assertCount(4, $logged, "{$why}: one core says so once, whatever the store does");
+        }
+    }
+
+    /**
+     * A misconfiguration is the same on every request and every request builds its own core, so a warning kept
+     * in the core was given on every request. The client's PSR-16 store holds each message for an hour.
+     */
+    public function testAWarningIsGivenOnceAnHourAcrossRequestsThroughTheClientsStore(): void
+    {
+        $store = new ArrayStore();
+        $origin = self::serving(['ip' => self::PUBLIC_IP, 'is_vpn' => true]);
+        $warnings = [];
+        $request = static function (string $ip) use ($store, $origin, &$warnings): ?Lookup {
+            return self::core(new MwOptions(
+                client: new Client(new Options(retries: 0, cacheStore: $store, httpClient: $origin->client)),
+                ipSelector: fn (Req $r): string => $ip,
+                blockCondition: ['isHosting' => true],
+                onWarn: function (string $m) use (&$warnings): void {
+                    $warnings[] = $m;
+                },
+            ))->evaluate(new Req());
+        };
+        $warned = static fn (): array => array_filter(
+            $store->ttlByKey,
+            static fn (string $key): bool => str_starts_with($key, 'vpndetection.warned.'),
+            ARRAY_FILTER_USE_KEY,
+        );
+
+        foreach ([1, 2, 3] as $n) {
+            self::assertNotNull($request(self::PUBLIC_IP), "request {$n}");
+        }
+        self::assertCount(1, $warnings, 'three requests, one warning');
+        self::assertStringContainsString('isHosting', $warnings[0]);
+        self::assertSame([3600], array_values($warned()), 'held an hour');
+
+        // Another message is another warning, once.
+        $request('10.0.0.7');
+        $request('10.0.0.7');
+        self::assertCount(2, $warnings);
+        self::assertStringContainsString('not a public address', $warnings[1]);
+        self::assertCount(2, $warned());
+        foreach (array_keys($warned()) as $key) {
+            self::assertMatchesRegularExpression('/^vpndetection\.warned\.[0-9a-f]{40}$/', $key);
+        }
+
+        // The keys lapsing is the hour passing: each warns again, once.
+        self::forgetWarnings($store);
+        $request(self::PUBLIC_IP);
+        $request(self::PUBLIC_IP);
+        self::assertCount(3, $warnings, 'an hour on, it warns again');
+    }
+
+    /** A store that is down, or keeps nothing, never breaks a request or silences a warning: each core warns once. */
+    public function testAStoreThatFailsLeavesTheWarningsToTheCore(): void
+    {
+        foreach (['down' => 'failing', 'keeps nothing' => 'refusing'] as $why => $flag) {
+            $store = new ArrayStore();
+            $store->{$flag} = true;
+            $origin = self::serving(['ip' => self::PUBLIC_IP, 'is_vpn' => true]);
+            $warnings = [];
+            $core = static function () use ($store, $origin, &$warnings): Core {
+                return self::core(new MwOptions(
+                    client: new Client(new Options(retries: 0, cacheStore: $store, httpClient: $origin->client)),
+                    ipSelector: fn (Req $r): string => self::PUBLIC_IP,
+                    blockCondition: ['isHosting' => true],
+                    onWarn: function (string $m) use (&$warnings): void {
+                        $warnings[] = $m;
+                    },
+                ));
+            };
+
+            foreach ([1, 2, 3] as $n) {
+                self::assertNotNull($core()->evaluate(new Req()), "{$why}: request {$n}");
+            }
+            self::assertCount(3, $warnings, "{$why}: each request, a core of its own, warns");
+
+            $one = $core();
+            $one->evaluate(new Req());
+            $one->evaluate(new Req());
+            self::assertCount(4, $warnings, "{$why}: one core warns once, whatever the store does");
         }
     }
 
