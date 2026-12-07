@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.2.3 - 2026-12-07
+
+### Fixes
+
+- Middleware: hold the spent-quota log and each warning across requests ([`fb43586`](https://github.com/vpndetection-io/sdk-php/commit/fb435861e6880b02f201d8396cdf2f80c81de872))
+
 ## 5.2.2 - 2026-12-06
 
 ### Fixes
