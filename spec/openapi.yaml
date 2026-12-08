@@ -19,7 +19,7 @@ info:
     email: support@vpndetection.io
     url: https://vpndetection.io
   termsOfService: https://vpndetection.io/terms
-  version: 2026.12.05.2
+  version: 2026.12.06
 servers:
   - url: https://api.vpndetection.io
     description: Production
@@ -1807,8 +1807,8 @@ components:
         is_pubproxy:
           type: boolean
           description: >-
-            Whether a public proxy, one anyone can connect through, listens on the address or sends
-            its traffic out from it. On a paid plan.
+            Whether a public proxy, one anyone can connect through, was seen listening on the
+            address or sending its traffic out from it in the last 90 days. On a paid plan.
         is_anycast:
           type: boolean
           description: >-
