@@ -1430,6 +1430,35 @@
       "why": "IPv4-compatible, not mapped: stays IPv6 and inside ::/96"
     }
   ],
+  "ipv6Spellings": [
+    {
+      "carries": "2606:4700:4700::1111",
+      "ips": [
+        "2606:4700:4700::1111",
+        "2606:4700:4700:0:0:0:0:1111",
+        "2606:4700:4700:0000:0000:0000:0000:1111",
+        "2606:4700:4700:0:0::1111"
+      ],
+      "why": "zero groups written out, padded or partly compressed: one address, so one cache entry and one request"
+    },
+    {
+      "carries": "2a00:1450::1",
+      "ips": [
+        "2A00:1450::1",
+        "2a00:1450:0:0:0:0:0:1",
+        "2a00:1450::0001"
+      ],
+      "why": "uppercase hex and a padded group: hex is case-blind, so uppercase is the same address"
+    },
+    {
+      "carries": "2001:4860:4801:10::1",
+      "ips": [
+        "2001:4860:4801:0010:0000:0000:0000:0001",
+        "2001:4860:4801:10::1"
+      ],
+      "why": "the fully padded form a proxy header can carry, and its compressed form"
+    }
+  ],
   "bogonResponse": {
     "why": "A bogon is answered locally in the full shape. Every flag is present and false, every detail object is present and empty, web is an empty list, location, asn, company and abuse carry every key empty or zero as the API answers a bogon (asn 0, latitude 0, strings empty, validated false), hostname is an empty string, and is_bogon is true, as the API answers reserved space; the SDK computes it rather than asking.",
     "flagsFalse": [
@@ -11796,11 +11825,20 @@
       "uptimia",
       "websiteops",
       "whatsapp",
+      "wordfence central",
+      "wp-compress/saas",
+      "wpmu dev broken link checker",
+      "wpumbrella",
+      "y!j-bru",
+      "y!j-brw",
+      "y!j-dlc",
       "yahoo ad monitoring",
       "yahoo link preview",
       "yahoomailproxy",
       "yandex",
       "yeti/",
+      "zapier",
+      "zendesk webhook",
       "zgrab"
     ],
     "crawlers": [
