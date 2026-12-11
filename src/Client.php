@@ -250,14 +250,15 @@ final class Client
             }
             $seen[$ip] = true;
         }
-        // An IPv4-mapped address is looked up as the IPv4 address it carries, and its
-        // answer keyed as the caller passed it. Each pair of address and user agent
-        // is asked once: an answer with an agent is not the address's plain one.
+        // An IPv4-mapped address is looked up as the IPv4 address it carries, any other IPv6
+        // address in its canonical text, and each answer keyed as the caller passed it. Each
+        // pair of address and user agent is asked once: an answer with an agent is not the
+        // address's plain one.
         $asked = array_map(strval(...), array_keys($seen));
         $keys = [];
         $pairs = [];
         foreach ($asked as $i => $ip) {
-            $wire = Bogon::unmapped($ip);
+            $wire = self::wire($ip);
             $agent = $agents[$ip] ?? '';
             $keys[$i] = self::cacheKey($wire, $agent);
             $pairs[$keys[$i]] ??= [$wire, $agent];
@@ -376,8 +377,7 @@ final class Client
     /** @param array{retries?: int, timeout?: float, userAgent?: ?string} $options */
     private function lookupAsync(string $ip, array $options): PromiseInterface
     {
-        // Judged, sent and cached as the IPv4 address an IPv4-mapped one carries.
-        $ip = Bogon::unmapped($ip);
+        $ip = self::wire($ip);
         if (Bogon::isBogon($ip)) {
             return Create::promiseFor(Bogon::result($ip));
         }
@@ -409,6 +409,23 @@ final class Client
             throw Errors::capped($result);
         }
         return $result;
+    }
+
+    /**
+     * The address as it is judged, sent and cached: the IPv4 address an IPv4-mapped one carries,
+     * any other valid IPv6 address in its canonical text (RFC 5952, as the API writes `ip`), so
+     * every spelling of it is one cache entry and one request. A bogon keeps the text it came as,
+     * which its local answer carries as `ip`; an IPv4 address and a string that is no address
+     * are left as given.
+     */
+    private static function wire(string $ip): string
+    {
+        $ip = Bogon::unmapped($ip);
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false || Bogon::isBogon($ip)) {
+            return $ip;
+        }
+        $packed = inet_pton($ip);
+        return $packed === false ? $ip : (string) inet_ntop($packed);
     }
 
     /**

@@ -201,6 +201,7 @@ final class Core
         if ($header === null || $header === '' || !self::namesCrawler($header)) {
             return null;
         }
+        $ip = self::canonical($ip);
         $store = $this->client->cacheStore();
         if ($store !== null) {
             try {
@@ -264,6 +265,18 @@ final class Core
             throw new \RuntimeException('the store did not keep the record');
         }
         return $header;
+    }
+
+    /**
+     * The address as the client looks it up: an IPv4-mapped one as the IPv4 address it carries,
+     * any other valid IPv6 address in its canonical text, so every spelling of an address a
+     * header selector can hand over shares one bound.
+     */
+    private static function canonical(string $ip): string
+    {
+        $ip = Bogon::unmapped($ip);
+        $packed = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false ? false : inet_pton($ip);
+        return $packed === false ? $ip : (string) inet_ntop($packed);
     }
 
     /** @param list<string> $agents */
