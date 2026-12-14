@@ -11722,6 +11722,7 @@
   },
   "crawlerAgents": {
     "terms": [
+      "(nava/",
       "+http",
       "accessstatus",
       "adretriever",
@@ -11816,6 +11817,8 @@
       "sansec security monitor",
       "screaming frog",
       "securityheaders",
+      "semonto/",
+      "sendcloud/",
       "shopify-captain-hook",
       "simpay-ipn",
       "sistrix optimizer",
@@ -11823,7 +11826,9 @@
       "skypeuripreview",
       "slack-imgproxy",
       "slurp",
+      "snipcart/",
       "sogou",
+      "solarwinds/",
       "spider",
       "stape",
       "statuscake",

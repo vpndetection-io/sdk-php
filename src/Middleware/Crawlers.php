@@ -10,6 +10,7 @@ namespace VPNDetection\Middleware;
 final class Crawlers
 {
     public const TERMS = [
+        '(nava/',
         '+http',
         'accessstatus',
         'adretriever',
@@ -104,6 +105,8 @@ final class Crawlers
         'sansec security monitor',
         'screaming frog',
         'securityheaders',
+        'semonto/',
+        'sendcloud/',
         'shopify-captain-hook',
         'simpay-ipn',
         'sistrix optimizer',
@@ -111,7 +114,9 @@ final class Crawlers
         'skypeuripreview',
         'slack-imgproxy',
         'slurp',
+        'snipcart/',
         'sogou',
+        'solarwinds/',
         'spider',
         'stape',
         'statuscake',
