@@ -22,8 +22,8 @@ final class Tiers
     /**
      * Ascending, one rung per plan tier. `widens` is what the rung promises
      * against whichever observable rung sits below it: the first paid tier
-     * serves strictly more than no key; every paid plan answers the same fields,
-     * so a higher paid tier only keeps what the one under it serves. The free
+     * serves strictly more than no key; each paid plan answers its tier's fields,
+     * but a higher paid tier need only keep what the one under it serves. The free
      * rung's key is on the free plan: it answers the core answer on its organization's
      * quota, so it promises nothing and is never the rung a later one is compared against.
      *
