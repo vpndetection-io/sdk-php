@@ -7,8 +7,8 @@ info:
 
     Every request takes an API key. A free key answers the core fields, the VPN
     flag included, on your organization's quota, and a key past its quota gets a
-    429 until it resets. The Data plan answers every field on every lookup. The
-    free plan's answers may be
+    429 until it resets. A paid plan answers more fields at the quota you pick
+    (https://vpndetection.io/pricing). The free plan's answers may be
     used commercially, but not redistributed or used in a competing service
     (https://vpndetection.io/terms#no-key).
 
@@ -19,7 +19,7 @@ info:
     email: support@vpndetection.io
     url: https://vpndetection.io
   termsOfService: https://vpndetection.io/terms
-  version: 2026.12.14
+  version: 2026.12.14.3
 servers:
   - url: https://api.vpndetection.io
     description: Production
@@ -56,8 +56,8 @@ paths:
         Answers what is known about a single IPv4 or IPv6 address. Which fields
         come back is decided by the presented key: on the free plan `ip`,
         `is_vpn`, the Tor and relay members, `is_anycast`, `hostname`,
-        `location` and `asn`, on a paid plan every field, each until its
-        organization's quota is used.
+        `location` and `asn`, on a paid plan its field tier's fields, each
+        until its organization's quota is used.
       parameters:
         - in: path
           name: ip
@@ -77,10 +77,10 @@ paths:
             type: string
             maxLength: 1024
           description: |
-            The `User-Agent` header of the request you are deciding on. With
-            every field, on a paid plan, the answer then carries
-            `user_agent`: the agent it names, and whether this address bears
-            that out. Never kept, and nothing sent with a lookup feeds our data.
+            The `User-Agent` header of the request you are deciding on. From
+            the scale tier, the answer then carries `user_agent`: the agent it
+            names, and whether this address bears that out. Never kept, and
+            nothing sent with a lookup feeds our data.
           example: Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)
       responses:
         '200':
@@ -379,8 +379,8 @@ paths:
                   summary: A free-plan key past its organization's quota, without Retry-After
                   value:
                     error: >-
-                      this organization's quota is used until it resets; the Data plan answers on,
-                      with every field: https://app.vpndetection.io/billing/plan
+                      this organization's quota is used until it resets; a paid plan answers on:
+                      https://app.vpndetection.io/billing/plan
                 paidQuotaSpent:
                   summary: A paid key past its organization's quota or overage cap, without Retry-After
                   value:
@@ -422,10 +422,10 @@ paths:
             type: string
             maxLength: 1024
           description: |
-            The `User-Agent` header of the request you are deciding on. With
-            every field, on a paid plan, the answer then carries
-            `user_agent`: the agent it names, and whether this address bears
-            that out. Never kept, and nothing sent with a lookup feeds our data.
+            The `User-Agent` header of the request you are deciding on. From
+            the scale tier, the answer then carries `user_agent`: the agent it
+            names, and whether this address bears that out. Never kept, and
+            nothing sent with a lookup feeds our data.
           example: Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)
       responses:
         '200':
@@ -534,8 +534,8 @@ paths:
                   summary: A free-plan key past its organization's quota, without Retry-After
                   value:
                     error: >-
-                      this organization's quota is used until it resets; the Data plan answers on,
-                      with every field: https://app.vpndetection.io/billing/plan
+                      this organization's quota is used until it resets; a paid plan answers on:
+                      https://app.vpndetection.io/billing/plan
                 paidQuotaSpent:
                   summary: A paid key past its organization's quota or overage cap, without Retry-After
                   value:
@@ -720,8 +720,8 @@ paths:
                       8.8.8.8:
                         status: 429
                         error: >-
-                          this organization's quota is used until it resets; the Data plan answers
-                          on, with every field: https://app.vpndetection.io/billing/plan
+                          this organization's quota is used until it resets; a paid plan answers on:
+                          https://app.vpndetection.io/billing/plan
                 lookupFailed:
                   summary: The VPN dataset could not be consulted, which fails every entry
                   value:
@@ -1119,9 +1119,9 @@ paths:
                       expires: null
                       allowed_cidrs: []
                     plan:
-                      key: data_4
-                      name: Data
-                      tier: max
+                      key: starter_4
+                      name: Starter
+                      tier: starter
                     usage:
                       requests: 580
                       quota: 1000000
@@ -1934,8 +1934,8 @@ components:
           allOf:
             - $ref: '#/components/schemas/UserAgentVerdict'
           description: |
-            When the request sent `user_agent`, with every field: the agent it
-            names and whether this address bears it out. Absent otherwise.
+            When the request sent `user_agent`, from the scale tier: the agent
+            it names and whether this address bears it out. Absent otherwise.
         cap_reached:
           type: boolean
           description: |
@@ -1967,7 +1967,7 @@ components:
             maxLength: 1024
           description: |
             Each address's `User-Agent`, keyed by the string it is sent as in
-            `ips`. With every field, that address's answer then carries
+            `ips`. From the scale tier, that address's answer then carries
             `user_agent`, as a single lookup's does. Never kept.
           example:
             66.249.66.1: Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)
@@ -3161,16 +3161,16 @@ components:
           description: |
             The plan the organization is on, as an identifier that is never
             renamed or reused: `free` for the free plan, or a paid plan's key.
-            Compare against it and show `name`. The Data plan is a key
-            per quota (`data_1`, `data_2` and on), each named Data.
-          example: data_4
+            Compare against it and show `name`. A paid plan is a key per
+            quota, every quota's key carrying its plan's `name`.
+          example: starter_4
         name:
           type: string
           description: |
             The plan's name, as the site and console show it: `Free` for
             the free plan. Show this rather than a name built from `key`: a
             plan's name can change, and its key never does.
-          example: Data
+          example: Starter
         tier:
           type: string
           enum:
