@@ -17,7 +17,7 @@ Requires PHP 8.2 or newer. Everything is typed, and the tier-gated fields are nu
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets ([below](#a-spent-quota)). The Data plan answers every field ([pricing](https://vpndetection.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets ([below](#a-spent-quota)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)).
 
 ```php
 use VPNDetection\Client;
@@ -31,15 +31,15 @@ echo $result->location->country;      // the ISO 3166 country code
 echo $result->asn->name;              // who runs the announcing network
 ```
 
-### On the Data plan
+### On a paid plan
 
-The Data plan answers every field on every lookup: `is_hosting`, `is_cdn` and the five proxy flags as well, among them `is_ispproxy` (an ISP proxy: a proxy server in a datacenter, on address space an internet service provider registers or announces; the detail behind it is `ispproxy`), `is_bot` (whether an automated client such as a crawler uses the address), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the AS's type, city-level `location`, the `company` and the `abuse` contact, the `bot` detail (whose bot, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. A lookup raises `quota_exceeded` once the organization has spent its quota, or a paid key has reached its overage cap ([a spent quota](#a-spent-quota)).
+A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): `is_hosting`, `is_cdn` and the five proxy flags as well, among them `is_ispproxy` (an ISP proxy: a proxy server in a datacenter, on address space an internet service provider registers or announces; the detail behind it is `ispproxy`), `is_bot` (whether an automated client such as a crawler uses the address), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the AS's type, city-level `location`, the `company` and the `abuse` contact, the `bot` detail (whose bot, what it does and whether its operator vouches for the address), and the provider (its ID and its name), confidence and last-seen detail behind each flag. A lookup raises `quota_exceeded` once the organization has spent its quota, or a paid key has reached its overage cap ([a spent quota](#a-spent-quota)). A field your plan does not answer is absent from the answer.
 
 ```php
 $result = $client->lookup('45.83.91.1');
 $result->isVpn;               // true
-$result->isHosting;           // true, on a paid plan
-$result->vpn->provider;       // 'nordvpn', on a paid plan
+$result->isHosting;           // true, on a plan that answers it
+$result->vpn->provider;       // 'nordvpn', on a plan that answers it
 ```
 
 ### Your own address
@@ -55,8 +55,8 @@ Same answer `lookup` would give for that address, and the same cost against your
 
 ```php
 $acct = $client->myEntitlement();
-echo $acct->plan->name;         // Data
-echo $acct->plan->key;          // data_4
+echo $acct->plan->name;         // Free
+echo $acct->plan->key;          // free
 echo $acct->usage->requests;    // 580
 echo $acct->usage->windowEnd->format(DATE_ATOM); // when the quota resets
 ```
@@ -93,7 +93,7 @@ $results = $client->lookupBatch($manyIps, ['concurrency' => 4, 'retries' => 4, '
 
 ### Is that crawler really who it says?
 
-Pass the `User-Agent` of the request you are deciding on, and on a paid plan the answer says whose bot it names and whether this address bears that out: `verified`, `spoofed`, `unverifiable` or `not_bot`. A free key's answer never carries it, and `userAgent` is then null. A batch takes one agent per address, keyed as you pass the address:
+Pass the `User-Agent` of the request you are deciding on, and on a plan that answers it, the answer says whose bot it names and whether this address bears that out: `verified`, `spoofed`, `unverifiable` or `not_bot`. A free key's answer never carries it, and `userAgent` is then null. A batch takes one agent per address, keyed as you pass the address:
 
 ```php
 $result = $client->lookup('66.249.66.1', ['userAgent' => $_SERVER['HTTP_USER_AGENT'] ?? '']);

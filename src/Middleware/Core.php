@@ -333,13 +333,13 @@ final class Core
     }
 
     // A served answer without `user_agent` judged nothing, so allowBots can let no
-    // crawler through: only an answer with every field carries the verdict.
+    // crawler through: only a plan that answers `user_agent` carries the verdict.
     private function reportUnjudged(): void
     {
         $this->reportGap(
             'allowBots sent the request\'s User-Agent, but the answer carried no user_agent '
             . 'verdict, which your plan does not include, so no verified crawler is let through. '
-            . 'Only an answer with every field, on a paid plan, carries it.'
+            . 'Only an answer from a plan that includes user_agent carries one.'
         );
     }
 

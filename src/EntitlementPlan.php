@@ -12,7 +12,7 @@ final class EntitlementPlan
     public function __construct(
         /**
          * The plan the organization is on, as a key never renamed or reused:
-         * `free`, or the Data plan's, one per quota from `data_1` to `data_7`.
+         * `free`, or a paid plan's, one per quota.
          */
         public readonly string $key,
         /**

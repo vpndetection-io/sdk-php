@@ -20,7 +20,7 @@ final class Options
     public function __construct(
         /**
          * Your API key: create a free one in the console. A free key answers the core answer
-         * on its organization's quota, and the Data plan answers every field. A batch needs a
+         * on its organization's quota, and a paid plan answers more fields. A batch needs a
          * key on a paid plan.
          */
         public readonly ?string $apiKey = null,

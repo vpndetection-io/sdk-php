@@ -76,8 +76,8 @@ final class Options
          * answer's `bot->verified` is true. The agents an address was looked up
          * with are remembered in the client's PSR-16 store where it has one
          * (`cacheStore`), since under PHP-FPM this core lives for one request,
-         * and in the core otherwise. Only an answer with every field, on a paid
-         * plan, carries a verdict. Off by default: on, the cache holds an answer per address and
+         * and in the core otherwise. Only an answer from a plan that answers
+         * `user_agent` carries a verdict. Off by default: on, the cache holds an answer per address and
          * crawler agent rather than per address.
          */
         public readonly bool $allowBots = false,

@@ -8,7 +8,7 @@ use VPNDetection\Internal\Model\UserAgentVerdict as WireUserAgentVerdict;
 
 /**
  * Whose bot the user agent sent with a lookup names, and whether this address
- * bears that out. Answered only with every field, and only when the lookup sent
+ * bears that out. Answered only by a plan that answers `user_agent`, and only when the lookup sent
  * one.
  */
 final class UserAgentVerdict

@@ -29,7 +29,7 @@ use VPNDetection\Internal\Model\LookupResponse;
  * A client for the VPNDetection API.
  *
  * Create a free API key in the console and pass it in: a free key answers the core answer on its
- * organization's quota, and the Data plan answers every field. A database download needs a key
+ * organization's quota, and a paid plan answers more fields. A database download needs a key
  * carrying the `db.download` scope; the `$oauth` calls take none.
  *
  * The cache is per instance, so an answer is never shared between two clients
