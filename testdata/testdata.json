@@ -9697,7 +9697,7 @@
       "status": 429,
       "headers": {},
       "body": {
-        "error": "this organization's quota is used until it resets; the Data plan answers on, with every field: https://app.vpndetection.io/billing/plan"
+        "error": "this organization's quota is used until it resets; a paid plan answers on: https://app.vpndetection.io/billing/plan"
       },
       "condition": {
         "is_vpn": true
@@ -11722,6 +11722,7 @@
   },
   "crawlerAgents": {
     "terms": [
+      "(java) outbrain",
       "(nava/",
       "+http",
       "accessstatus",
@@ -11741,6 +11742,8 @@
       "builtwith",
       "censysinspect",
       "chatgpt-user",
+      "check-host check-host.cc",
+      "checkly",
       "citoid/wmf",
       "claude-agent",
       "claude-user",
@@ -11800,9 +11803,14 @@
       "nuclei",
       "nyt_scraping",
       "ohdear.app",
+      "oscarseo-productimport/",
+      "pagefreezer",
       "paloaltonetworks.com",
+      "panopta",
       "parse.ly",
       "parsely.com",
+      "paymentic/",
+      "paypal ipn",
       "perplexity-user",
       "pingdom",
       "pingping.io/",
@@ -11813,6 +11821,7 @@
       "proximic",
       "pulsetic.com",
       "pwabuilderhttpagent",
+      "redactuswebclassifier/",
       "rsiteauditor",
       "rssapi/",
       "sansec security monitor",
