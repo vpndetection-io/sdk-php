@@ -162,7 +162,7 @@ final class CapReachedExceptionTest extends TestCase
         self::assertFalse($e->isRetryable(), "{$where}: retryable");
         self::assertSame(200, $e->status, "{$where}: status");
         self::assertSame(
-            "the organization's lookups with every field are used; this answer has the basics",
+            "the organization's quota is used up; this answer has the basics",
             $e->getMessage(),
             "{$where}: message",
         );

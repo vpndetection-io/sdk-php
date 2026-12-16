@@ -539,7 +539,7 @@ final class ConformanceTest extends TestCase
         self::assertSame($raises['retryable'], $answer->isRetryable(), "{$name}: retryable");
         self::assertSame($raises['status'], $answer->status, "{$name}: status");
         self::assertSame(
-            "the organization's lookups with every field are used; this answer has the basics",
+            "the organization's quota is used up; this answer has the basics",
             $answer->getMessage(),
             "{$name}: message",
         );

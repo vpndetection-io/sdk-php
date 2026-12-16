@@ -19,7 +19,7 @@ namespace VPNDetection;
  */
 final class CapReachedException extends VPNDetectionException
 {
-    public const MESSAGE = "the organization's lookups with every field are used; this answer has the basics";
+    public const MESSAGE = "the organization's quota is used up; this answer has the basics";
 
     /** @param Result $result The answer, as the call returns one. */
     public function __construct(Result $result)
