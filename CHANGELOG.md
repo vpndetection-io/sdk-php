@@ -2,6 +2,29 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.2.4 - 2026-12-19
+
+### Fixes
+
+- Require guzzle 7.19.1 or 8.8.1, and psr7 2.13.4 ([`0fa1d8a`](https://github.com/vpndetection-io/sdk-php/commit/0fa1d8adcc666cb24de90e826360f362a9f08cb3))
+- Crawler terms: seven more bots ([`bae49b8`](https://github.com/vpndetection-io/sdk-php/commit/bae49b84714dd9115b66a0592089e893094b3ac6))
+- Crawler terms: Adyen and AlertSite ([`1190fd9`](https://github.com/vpndetection-io/sdk-php/commit/1190fd989c7f6d276a69d30d449f914457f25b0c))
+- Crawler terms: four more bots ([`88a954e`](https://github.com/vpndetection-io/sdk-php/commit/88a954ed86a87fa53fec68e81b3bfb8baf84e0d2))
+- Capped answer: say the organization's quota is used up ([`90963b6`](https://github.com/vpndetection-io/sdk-php/commit/90963b66b27e49c7af250c614ff55f40bde22526))
+- Crawler terms: nine more bots ([`fca64d5`](https://github.com/vpndetection-io/sdk-php/commit/fca64d53d87465c2c110d6b79c1b00bbded169e5))
+- Spec 2026.12.14.3: a paid plan answers its own fields ([`7bbb0ab`](https://github.com/vpndetection-io/sdk-php/commit/7bbb0ab9481cd9df4c0bd5da4aae08dc0e589c91))
+- Crawler terms: daum/ and www.deadlinkchecker.com ([`17641f1`](https://github.com/vpndetection-io/sdk-php/commit/17641f1b6b18adf0992f3c2c4bf4ec7ad3d64655))
+- Spec 2026.12.14: an ISP proxy's medium confidence names no confirmed seller ([`95210f0`](https://github.com/vpndetection-io/sdk-php/commit/95210f08c363d3b683c8c4671a00de72f718d244))
+- Middleware: allowBots sends the agents of 5 more crawlers ([`7cb5e61`](https://github.com/vpndetection-io/sdk-php/commit/7cb5e61b967245f2be7038ba76b5082d4d12f9a8))
+- Middleware: allowBots sends the agents of 4 more crawlers ([`6d371e4`](https://github.com/vpndetection-io/sdk-php/commit/6d371e48e0847c67318d9b36f4aeac565536fe17))
+- Middleware: allowBots sends the agents of 7 more crawlers ([`8e67a27`](https://github.com/vpndetection-io/sdk-php/commit/8e67a2730982b9288907b1495b450f30a5d918f0))
+- Cache: one entry for every spelling of an IPv6 address ([`6e97e04`](https://github.com/vpndetection-io/sdk-php/commit/6e97e048e38684a42639a502e1e60dc09962f60a))
+- Middleware: allowBots sends the agents of 9 more crawlers ([`44da882`](https://github.com/vpndetection-io/sdk-php/commit/44da88286381e5804a13a77f8c393bb623bcde6b))
+- Middleware: allowBots sends the agents of 5 more crawlers ([`0689ec8`](https://github.com/vpndetection-io/sdk-php/commit/0689ec85b9f962f2da2cde7ff6a2e18bf6856bc4))
+- Middleware: allowBots sends the agents of 5 more crawlers ([`b88f410`](https://github.com/vpndetection-io/sdk-php/commit/b88f410a90abf03b6ae1c216fd962a2ad47a5f93))
+- Spec 2026.12.06: a public proxy flag turns false 90 days after the last sighting ([`1af98fe`](https://github.com/vpndetection-io/sdk-php/commit/1af98fe15a58f5aae84626374980b8432fc44ca8))
+- Middleware: allowBots sends the agents of 36 more crawlers ([`ffcca6a`](https://github.com/vpndetection-io/sdk-php/commit/ffcca6a79d240b612c2e1213c71e38f32b63f7e9))
+
 ## 5.2.3 - 2026-12-07
 
 ### Fixes
