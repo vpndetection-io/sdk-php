@@ -95,6 +95,11 @@ final class Condition
      * that on purpose, and failing when the middleware is built beats discovering it
      * in production.
      *
+     * A bound is refused too when a limit is no number (NaN, text, a bool, a list or an
+     * object) or none of its limits is set: every comparison with those is false, so the
+     * bound held for every answer carrying the member. A limit of `null` is unset, as it
+     * always was.
+     *
      * @param array<mixed>|null $condition
      */
     public static function validate(?array $condition): void
@@ -110,6 +115,40 @@ final class Condition
                     . 'signals you act on'
                 );
             }
+        }
+        self::checkBounds($condition, 'blockCondition');
+    }
+
+    /** Refuse a bound whose limit no answer can be compared with, naming it by its path. */
+    private static function checkBounds(mixed $condition, string $path): void
+    {
+        if (!is_array($condition)) {
+            return;
+        }
+        if (self::isBound($condition)) {
+            $set = 0;
+            foreach ($condition as $name => $limit) {
+                if ($limit === null) {
+                    continue;
+                }
+                if ((!is_int($limit) && !is_float($limit)) || (is_float($limit) && is_nan($limit))) {
+                    $got = is_float($limit) ? 'NAN' : get_debug_type($limit);
+                    throw new \InvalidArgumentException(
+                        "vpndetection: {$path}.{$name} must be a number, got {$got}"
+                    );
+                }
+                $set++;
+            }
+            if ($set === 0) {
+                throw new \InvalidArgumentException(
+                    "vpndetection: {$path} is a bound with no limit: give gte, gt, lte or lt a number"
+                );
+            }
+            return;
+        }
+        $isList = array_is_list($condition);
+        foreach ($condition as $member => $want) {
+            self::checkBounds($want, $isList ? $path : "{$path}.{$member}");
         }
     }
 

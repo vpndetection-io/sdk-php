@@ -8,6 +8,7 @@ use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\SimpleCache\CacheInterface;
@@ -134,6 +135,90 @@ final class MiddlewareTest extends TestCase
             }
             self::assertTrue($refused, "{$case['name']}: {$case['why']}");
         }
+    }
+
+    /** @return array<string, array{0: array<mixed>, 1: string}> A condition, and the path its refusal names. */
+    public static function unusableBounds(): array
+    {
+        return [
+            'gte NaN' => [['asn' => ['asn' => ['gte' => NAN]]], 'blockCondition.asn.asn.gte must be a number, got NAN'],
+            'gt NaN' => [['asn' => ['asn' => ['gt' => NAN]]], 'blockCondition.asn.asn.gt must be a number, got NAN'],
+            'lte NaN' => [['asn' => ['asn' => ['lte' => NAN]]], 'blockCondition.asn.asn.lte must be a number, got NAN'],
+            'lt NaN' => [['asn' => ['asn' => ['lt' => NAN]]], 'blockCondition.asn.asn.lt must be a number, got NAN'],
+            'NaN beside a number' => [
+                ['asn' => ['asn' => ['gte' => 1, 'lt' => NAN]]],
+                'blockCondition.asn.asn.lt must be a number, got NAN',
+            ],
+            'a string limit' => [
+                ['asn' => ['asn' => ['gte' => '5']]],
+                'blockCondition.asn.asn.gte must be a number, got string',
+            ],
+            'a word limit' => [
+                ['asn' => ['asn' => ['gte' => 'abc']]],
+                'blockCondition.asn.asn.gte must be a number, got string',
+            ],
+            'a list limit' => [
+                ['asn' => ['asn' => ['lte' => [1]]]],
+                'blockCondition.asn.asn.lte must be a number, got array',
+            ],
+            'a bool limit' => [
+                ['asn' => ['asn' => ['gt' => true]]],
+                'blockCondition.asn.asn.gt must be a number, got bool',
+            ],
+            'an object limit' => [
+                ['asn' => ['asn' => ['lt' => new \stdClass()]]],
+                'blockCondition.asn.asn.lt must be a number, got stdClass',
+            ],
+            'a bound with no limit' => [
+                ['asn' => ['asn' => ['gte' => null]]],
+                'blockCondition.asn.asn is a bound with no limit',
+            ],
+            'a bound with only unset limits' => [
+                ['resproxy' => ['hits' => ['gte' => null, 'lt' => null]], 'isResproxy' => true],
+                'blockCondition.resproxy.hits is a bound with no limit',
+            ],
+            'NaN among any-of bounds' => [
+                ['asn' => ['asn' => [['lt' => 5], ['gte' => NAN]]]],
+                'blockCondition.asn.asn.gte must be a number, got NAN',
+            ],
+            'NaN in the second of a list of conditions' => [
+                [['isVpn' => true], ['asn' => ['asn' => ['gte' => NAN]]]],
+                'blockCondition.asn.asn.gte must be a number, got NAN',
+            ],
+        ];
+    }
+
+    /** @param array<mixed> $condition */
+    #[DataProvider('unusableBounds')]
+    public function testABoundNoAnswerCanBeComparedWithIsRefusedWhenBuilt(array $condition, string $refusal): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($refusal);
+        self::core(new MwOptions(blockCondition: $condition));
+    }
+
+    public function testABoundWithRealLimitsStillBuildsAndBlocksByTheAnswer(): void
+    {
+        $answer = fn (): Client => self::client(self::serving([
+            'ip' => self::PUBLIC_IP,
+            'is_vpn' => false,
+            'asn' => [
+                'asn' => 9009, 'name' => 'M247 Europe SRL', 'domain' => 'm247global.com',
+                'prefix' => '146.70.116.0/24', 'country' => 'US', 'rpki_status' => 'valid',
+            ],
+        ]));
+        $blocks = static fn (array $condition): ?bool => self::core(new MwOptions(
+            client: $answer(),
+            blockCondition: $condition,
+        ))->evaluate(new Req())?->blocked;
+
+        self::assertTrue($blocks(['asn' => ['asn' => ['gte' => 9009]]]));
+        self::assertTrue($blocks(['asn' => ['asn' => ['gte' => 1.5, 'lt' => 10000]]]));
+        self::assertTrue($blocks(['asn' => ['asn' => ['gte' => null, 'lte' => 9009]]]), 'a null limit is unset');
+        self::assertTrue($blocks(['asn' => ['asn' => ['lt' => INF]]]));
+        self::assertFalse($blocks(['asn' => ['asn' => ['gt' => 9009]]]));
+        self::assertFalse($blocks(['asn' => ['asn' => ['gte' => INF]]]));
+        self::assertFalse($blocks(['asn' => ['asn' => [['gte' => 9010], ['lt' => 9009]]]]));
     }
 
     public function testEnrichesWithoutBlockingWhenNoConditionIsConfigured(): void
