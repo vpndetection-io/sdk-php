@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.2.5 - 2026-12-21
+
+### Fixes
+
+- Crawler terms: six more bots ([`6443cc0`](https://github.com/vpndetection-io/sdk-php/commit/6443cc0c9c16c1301125a1b14ceb7fbbd32e2a72))
+- Middleware: a NaN bound is refused when built ([`a751a5b`](https://github.com/vpndetection-io/sdk-php/commit/a751a5b0bbf8da9b25c744b28c57af3c9a32f56c))
+- Crawler terms: six more bots ([`431c979`](https://github.com/vpndetection-io/sdk-php/commit/431c9794e59e585150052d8b4319877b07883cae))
+
 ## 5.2.4 - 2026-12-19
 
 ### Fixes
