@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.2.6 - 2026-12-22
+
+### Fixes
+
+- Spec 2026.12.22: the ISP proxy confidence levels reworded ([`1b72079`](https://github.com/vpndetection-io/sdk-php/commit/1b7207949fd00ddd4ba8ed7347ae7f0944dfd2dd))
+- Middleware: warn of a non-public client address once, whatever it is ([`3daacfd`](https://github.com/vpndetection-io/sdk-php/commit/3daacfd26cc3dc1aee0313aabaa930ecf86018f5))
+- Judge a zoned IPv6 address without its zone ([`ae0a621`](https://github.com/vpndetection-io/sdk-php/commit/ae0a6211c9deae16ebe2433483477e9855db025e))
+
 ## 5.2.5 - 2026-12-21
 
 ### Fixes
