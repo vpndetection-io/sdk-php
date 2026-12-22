@@ -18,7 +18,10 @@ use VPNDetection\Internal\Model\IspproxyDetail as WireIspproxyDetail;
 final class IspproxyDetail
 {
     public function __construct(
-        /** The proxy network's ID, or an empty string where unattributed. */
+        /**
+         * The proxy network's ID, or an empty string where unattributed, and the likely one below
+         * `high` confidence.
+         */
         public readonly ?string $provider = null,
         /**
          * The name the provider catalog gives the proxy network; an empty string where the
@@ -33,11 +36,9 @@ final class IspproxyDetail
          */
         public readonly ?DateTimeImmutable $lastSeen = null,
         /**
-         * How strongly the address is known to be an ISP proxy: `high` where a proxy service is
-         * known to sell or run it, `medium` where it runs as a proxy server that no proxy
-         * service is confirmed to sell (`provider`, where set, names the likely one), `low` where
-         * it shares a leased block with such addresses. A value the API adds later is handed
-         * back as served.
+         * How sure we are that the address is an ISP proxy: `high` where we're sure, `medium`
+         * where it likely is, and `low` where it may be, on evidence too weak to block it on
+         * alone. A value the API adds later is handed back as served.
          */
         public readonly ?string $confidence = null,
     ) {
