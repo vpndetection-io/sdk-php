@@ -134,9 +134,11 @@ final class Core
         }
         if (Bogon::isBogon($ip)) {
             // Expected in local development. Anywhere else it means a proxy sits in
-            // front and its own address is what reached us.
+            // front and its own address is what reached us. Named without its zone, which
+            // may be any text: a visitor would be writing into the log.
+            $named = explode('%', $ip, 2)[0];
             $this->warn(
-                "resolved the client address as {$ip}, which is not a public address. If "
+                "resolved the client address as {$named}, which is not a public address. If "
                 . 'this application runs behind a proxy or load balancer, configure its '
                 . "trusted-proxy setting or pass an ipSelector that reads your edge's header.",
                 self::NON_PUBLIC_ADDRESS_WARNING,

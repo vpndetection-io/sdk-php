@@ -918,6 +918,24 @@ final class MiddlewareTest extends TestCase
         self::assertMatchesRegularExpression('/^vpndetection\.warned\.[0-9a-f]{40}$/', array_key_first($store->values));
     }
 
+    /** A zone is any text at all, so a header a visitor writes could otherwise put its own words in the log. */
+    public function testTheNonPublicAddressWarningNamesAZonedAddressWithoutItsZone(): void
+    {
+        $warnings = [];
+        $lookup = self::core(new MwOptions(
+            client: self::client(new Stub()),
+            ipSelector: self::selectors()->header('X-Client-IP'),
+            onWarn: function (string $m) use (&$warnings): void {
+                $warnings[] = $m;
+            },
+        ))->evaluate(new Req(['x-client-ip' => "fe80::1%\x1b[2J forged log text"]));
+
+        self::assertTrue($lookup?->result?->isBogon);
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString('as fe80::1, which is not a public address', $warnings[0]);
+        self::assertStringNotContainsString('forged', $warnings[0]);
+    }
+
     public function testAMissingMemberWarnsOnceOrThrowsOnRequest(): void
     {
         $free = self::client(self::serving(['ip' => self::PUBLIC_IP, 'is_vpn' => true]));
