@@ -251,6 +251,36 @@
       "why": "first address past 192.0.2.0/24; a mask one bit too wide claims it"
     },
     {
+      "ip": "fe80::1%eth0",
+      "expect": true,
+      "why": "link-local with its zone, as a peer on a local interface arrives: the zone names the interface and is no part of the address"
+    },
+    {
+      "ip": "::1%lo",
+      "expect": true,
+      "why": "loopback with its zone"
+    },
+    {
+      "ip": "fe80::1%12",
+      "expect": true,
+      "why": "a zone written as the interface's index, as Windows writes it"
+    },
+    {
+      "ip": "::ffff:10.0.0.1%eth0",
+      "expect": true,
+      "why": "the zone is dropped first, then the mapped address is judged as the 10.0.0.1 it carries"
+    },
+    {
+      "ip": "2606:4700:4700::1111%eth0",
+      "expect": false,
+      "why": "a public address stays public with a zone, so a zone alone makes no bogon"
+    },
+    {
+      "ip": "10.0.0.1%eth0",
+      "expect": false,
+      "why": "IPv4 has no zones (RFC 4007), so this is no address and no bogon"
+    },
+    {
       "ip": "0.255.255.255",
       "expect": true,
       "why": "last address of 0.0.0.0/8"
@@ -9644,6 +9674,18 @@
         }
       }
     ],
+    "bogonWarning": {
+      "why": "A client address that is not public means a proxy is in front and the middleware reads the wrong one, so the middleware warns, once however many addresses it sees. A header a visitor writes can name a different private address on every request, so a warning kept per address is a log line and a remembered entry per request. Serve each address in ips, through a selector that reads a header, to one middleware: exactly warnings warnings come out, no lookup is sent, and a warning of another kind (a condition naming a member the plan does not serve) still comes out after it.",
+      "ips": [
+        "10.0.0.1",
+        "10.0.0.2",
+        "192.168.1.1",
+        "172.16.0.9",
+        "fe80::1%eth0",
+        "fd00::7"
+      ],
+      "warnings": 1
+    },
     "capped": {
       "why": "A capped lookup is a failed lookup to the middleware: the base SDK raised quota_exceeded, so nothing is attached to the request and no condition is evaluated. It fails open (the request passes) unless failClosed is set, which refuses it as any failed lookup is refused. Each such failure is logged at error level, the message naming quota_exceeded, at most once a minute per middleware instance however many requests are capped; a request that is not capped logs nothing.",
       "body": {
@@ -11907,6 +11949,14 @@
       "Mozilla/5.0 (compatible; Qwantify/Bleriot/1.1; +https://help.qwant.com/bot)",
       "BotWitness/1.0 (+https://bot-witness.com/bot; contact: hello@bot-witness.com)",
       "PubMatic Crawler Bot",
+      "readylist-scrapper/0.1 (company-site crawler; obeys robots.txt)",
+      "video-workshop-research/0.1 (local research bot; honours robots.txt; contact: hello@example.com)",
+      "Mozilla/5.0 (compatible; SaaSRadar/0.1; research crawler; respects robots.txt)",
+      "ethicrawl/0.1 (Ethical crawler respecting robots and AI directives; https://ethicrawl.ai/crawler.html)",
+      "research crawler (robots.txt-compliant)",
+      "RobotsTxtFetcher/1.0",
+      "Mozilla/5.0 (Linux; Android 13; SM-S901B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36 (research crawler; obeys robots.txt)",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/151.0.0.0 Mobile/15E148 Safari/604.1 (compatible; crawler) AcmeCheck/1.0",
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0; 360Spider",
       "Mozilla/5.0 (compatible; AhrefsSiteAudit/6.1; +http://ahrefs.com/robot/site-audit)",
       "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot",

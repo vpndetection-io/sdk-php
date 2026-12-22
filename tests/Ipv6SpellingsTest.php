@@ -172,6 +172,29 @@ final class Ipv6SpellingsTest extends TestCase
         self::assertSame([], $stub->calls);
     }
 
+    public function testAZonedBogonIsAnsweredLocallyUnderItsOwnTextAndAZonedPublicAddressIsSentAsWritten(): void
+    {
+        $stub = new Stub();
+        $client = new Client(new Options(httpClient: $stub->client, retries: 0));
+        $zoned = ['fe80::1%eth0', '::1%lo', 'FE80:0:0:0:0:0:0:1%12', '::ffff:10.0.0.1%eth0'];
+        foreach ($zoned as $ip) {
+            $result = $client->lookup($ip);
+            self::assertTrue($result->isBogon, $ip);
+            self::assertSame($ip, $result->ip);
+        }
+        $batch = $client->lookupBatch($zoned);
+        self::assertSame($zoned, array_keys($batch));
+        foreach ($zoned as $ip) {
+            self::assertInstanceOf(Result::class, $batch[$ip], $ip);
+            self::assertTrue($batch[$ip]->isBogon, $ip);
+            self::assertSame($ip, $batch[$ip]->ip);
+        }
+        self::assertSame([], $stub->calls);
+
+        $client->lookupBatch(['2606:4700:4700::1111%eth0']);
+        self::assertSame([['ips' => ['2606:4700:4700::1111%eth0']]], self::bodies($stub));
+    }
+
     public function testAnIpv4AddressAndAStringThatIsNoAddressAreSentAsGiven(): void
     {
         $stub = new Stub(Stub::lookups(['8.8.8.8' => Stub::ok(['ip' => '8.8.8.8', 'is_vpn' => false])]));

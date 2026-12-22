@@ -20,11 +20,12 @@ final class Bogon
      * them.
      *
      * These can never be VPN or proxy infrastructure, so the client answers them
-     * itself and they never cost a request.
+     * itself and they never cost a request. An IPv6 address with a zone
+     * (`fe80::1%eth0`) is judged without it.
      */
     public static function isBogon(string $ip): bool
     {
-        $ip = self::unmapped($ip);
+        $ip = self::unmapped(self::unzoned($ip));
         if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
             return false;
         }
@@ -58,6 +59,19 @@ final class Bogon
             return $ip;
         }
         return (string) inet_ntop(substr($packed, 12));
+    }
+
+    /**
+     * An IPv6 address without its zone, and any other string as given. The zone names an
+     * interface of the machine that wrote it, so it is cut from the text, never resolved.
+     */
+    private static function unzoned(string $ip): string
+    {
+        $at = strpos($ip, '%');
+        if ($at === false || $at === strlen($ip) - 1 || !str_contains(substr($ip, 0, $at), ':')) {
+            return $ip;
+        }
+        return substr($ip, 0, $at);
     }
 
     /**
