@@ -50,9 +50,10 @@ final class Options
         /** @var null|callable(mixed): bool Skip classification for this request entirely. */
         public readonly mixed $skip = null,
         /**
-         * Where warnings go. Defaults to error_log. Each message goes once an hour across requests
+         * Where warnings go. Defaults to error_log. Each warning goes once an hour across requests
          * where the client has a PSR-16 store (`cacheStore`), and once per `Core` otherwise, which is
-         * once per request under PHP-FPM.
+         * once per request under PHP-FPM. The one about a client address that is not public counts
+         * as one warning whatever the address, and names the first.
          *
          * @var null|callable(string): void
          */

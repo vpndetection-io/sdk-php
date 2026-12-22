@@ -871,6 +871,53 @@ final class MiddlewareTest extends TestCase
         self::assertStringContainsString('not a public address', $warnings[0]);
     }
 
+    public function testTheNonPublicAddressWarningIsGivenOnceWhateverTheAddress(): void
+    {
+        $case = self::corpus()['bogonWarning'];
+        $stub = self::serving(['ip' => self::PUBLIC_IP, 'is_vpn' => true]);
+        $warnings = [];
+        $core = self::core(new MwOptions(
+            client: self::client($stub),
+            ipSelector: self::selectors()->header('X-Client-IP'),
+            blockCondition: ['isHosting' => true],
+            onWarn: function (string $m) use (&$warnings): void {
+                $warnings[] = $m;
+            },
+        ));
+
+        foreach ($case['ips'] as $ip) {
+            self::assertTrue($core->evaluate(new Req(['x-client-ip' => $ip]))?->result?->isBogon, $ip);
+        }
+        self::assertSame([], $stub->calls);
+        self::assertCount($case['warnings'], $warnings, $case['why']);
+        self::assertStringContainsString("as {$case['ips'][0]}, which is not a public address", $warnings[0]);
+
+        $core->evaluate(new Req(['x-client-ip' => self::PUBLIC_IP]));
+        self::assertCount($case['warnings'] + 1, $warnings, 'a warning of another kind still comes out');
+        self::assertStringContainsString('isHosting', $warnings[$case['warnings']]);
+    }
+
+    public function testCoresSharingAStoreWarnOfANonPublicAddressOnceWhateverTheAddress(): void
+    {
+        $store = new ArrayStore();
+        $stub = new Stub();
+        $warnings = [];
+        foreach (['10.0.0.1', '10.0.0.2', 'fd00::7'] as $ip) {
+            self::core(new MwOptions(
+                client: new Client(new Options(cacheStore: $store, httpClient: $stub->client)),
+                ipSelector: fn (Req $r): string => $ip,
+                onWarn: function (string $m) use (&$warnings): void {
+                    $warnings[] = $m;
+                },
+            ))->evaluate(new Req());
+        }
+
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString('10.0.0.1', $warnings[0]);
+        self::assertCount(1, $store->values);
+        self::assertMatchesRegularExpression('/^vpndetection\.warned\.[0-9a-f]{40}$/', array_key_first($store->values));
+    }
+
     public function testAMissingMemberWarnsOnceOrThrowsOnRequest(): void
     {
         $free = self::client(self::serving(['ip' => self::PUBLIC_IP, 'is_vpn' => true]));

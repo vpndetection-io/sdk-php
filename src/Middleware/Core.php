@@ -38,16 +38,21 @@ final class Core
     private const QUOTA_LOG_KEY = 'vpndetection.quota_logged';
     /** How long a warning is held in the client's PSR-16 store, once said: an hour. */
     private const WARN_TTL_SECONDS = 3600;
-    /** The key prefix of a warning in the client's PSR-16 store: 40 hex of its message's digest follow, inside 64 characters. */
+    /** The key prefix of a warning in the client's PSR-16 store: 40 hex of its kind's digest follow, inside 64 characters. */
     private const WARN_KEY = 'vpndetection.warned.';
+    /**
+     * The kind of the warning about a non-public client address. Its message names the address, which a
+     * visitor can write into a header the selector trusts, so it is held once whatever the address.
+     */
+    private const NON_PUBLIC_ADDRESS_WARNING = 'non_public_address';
 
     private readonly Client $client;
     /** @var callable(mixed): ?string */
     private readonly mixed $selector;
     /**
-     * The warnings this instance has given, each once. The first check, and the only one where the client
-     * has no PSR-16 store or the store failed: under PHP-FPM, mod_php and the built-in server this instance
-     * lives for one request, so the store holds the warnings across requests.
+     * The kinds of warning this instance has given, each once. The first check, and the only one where
+     * the client has no PSR-16 store or the store failed: under PHP-FPM, mod_php and the built-in server
+     * this instance lives for one request, so the store holds the warnings across requests.
      *
      * @var array<string, true>
      */
@@ -133,7 +138,8 @@ final class Core
             $this->warn(
                 "resolved the client address as {$ip}, which is not a public address. If "
                 . 'this application runs behind a proxy or load balancer, configure its '
-                . "trusted-proxy setting or pass an ipSelector that reads your edge's header."
+                . "trusted-proxy setting or pass an ipSelector that reads your edge's header.",
+                self::NON_PUBLIC_ADDRESS_WARNING,
             );
         }
 
@@ -383,14 +389,15 @@ final class Core
     // A misconfiguration is the same on every request, so saying so once is a warning
     // and saying so a million times is an outage of its own. Once per instance first, then once
     // an hour across requests where the client's PSR-16 store holds it, since a request builds
-    // its own instance.
-    private function warn(string $message): void
+    // its own instance. A message is its own kind, unless it names what a visitor wrote.
+    private function warn(string $message, ?string $kind = null): void
     {
-        if (isset($this->warned[$message])) {
+        $kind ??= $message;
+        if (isset($this->warned[$kind])) {
             return;
         }
-        $this->warned[$message] = true;
-        if ($this->claimSlot(self::WARN_KEY . substr(hash('sha256', $message), 0, 40), self::WARN_TTL_SECONDS) === false) {
+        $this->warned[$kind] = true;
+        if ($this->claimSlot(self::WARN_KEY . substr(hash('sha256', $kind), 0, 40), self::WARN_TTL_SECONDS) === false) {
             return;
         }
         if ($this->options->onWarn !== null) {
