@@ -68,10 +68,11 @@ final class Options
         public readonly ?CacheInterface $cacheStore = null,
         /**
          * Send the request's own `User-Agent` with its lookup when it names a
-         * crawler, and never refuse a request whose answer's `userAgent->verdict`
-         * is `verified`, whatever the condition matches; the answer is still
-         * attached. Any other agent, or none, is not sent, since its verdict could
-         * only be `not_bot`. One address is looked up with at most
+         * crawler and the client address is public, and never refuse a request
+         * whose answer's `userAgent->verdict` is `verified`, whatever the
+         * condition matches; the answer is still attached. Any other agent, or
+         * none, is not sent, since its verdict could only be `not_bot`. One
+         * address is looked up with at most
          * `Core::MAX_AGENTS_PER_ADDRESS` crawler agents an hour: past those its
          * lookup sends none, and a request passes as a crawler only where the
          * answer's `bot->verified` is true. The agents an address was looked up

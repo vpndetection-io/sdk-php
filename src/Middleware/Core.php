@@ -110,8 +110,8 @@ final class Core
      * `onMissingField` set to throw.
      *
      * @param ?string $userAgent The request's own `User-Agent` header, sent with the
-     *     lookup when `allowBots` is on and it names a crawler; any other, null or
-     *     empty sends none.
+     *     lookup when `allowBots` is on, it names a crawler and the client address is
+     *     public; any other, null or empty sends none.
      */
     public function evaluate(mixed $request, ?string $userAgent = null): ?Lookup
     {
@@ -177,8 +177,9 @@ final class Core
     }
 
     /**
-     * @param ?string $claim What the request's agent came to: null when it names no crawler,
-     *     '' when its address is past the bound, else the agent the lookup sent.
+     * @param ?string $claim What the request's agent came to: null when it names no crawler
+     *     or its address is not public, '' when its address is past the bound, else the agent
+     *     the lookup sent.
      */
     private function decide(string $ip, Result $result, ?string $claim): Lookup
     {
@@ -201,15 +202,22 @@ final class Core
     }
 
     /**
-     * What this request's agent comes to: null when it names no crawler, '' when its address
-     * already sent the bound's worth of others, else the agent, now remembered.
+     * What this request's agent comes to: null when it names no crawler or its address is not
+     * public, '' when its address already sent the bound's worth of others, else the agent, now
+     * remembered.
      */
     private function claim(string $ip, ?string $header): ?string
     {
         if ($header === null || $header === '' || !self::namesCrawler($header)) {
             return null;
         }
+        // Only a public address is judged, so only one is remembered, under its canonical text:
+        // a bogon is answered here, and a zoned address or other text is refused. A visitor
+        // writing a new one a request would otherwise make a new record each time.
         $ip = self::canonical($ip);
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false || Bogon::isBogon($ip)) {
+            return null;
+        }
         $store = $this->client->cacheStore();
         if ($store !== null) {
             try {

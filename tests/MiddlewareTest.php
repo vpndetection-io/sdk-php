@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\SimpleCache\CacheInterface;
 use VPNDetection\Client;
+use VPNDetection\ErrorKind;
 use VPNDetection\Middleware\Condition;
 use VPNDetection\Middleware\Core;
 use VPNDetection\Middleware\Lookup;
@@ -1312,6 +1313,112 @@ final class MiddlewareTest extends TestCase
         }
         self::assertTrue($core->evaluate(new Req(ip: self::PEER), self::crawler(5))?->blocked, 'past the bound');
         self::assertNull($agents[array_key_last($agents)]);
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function recordHomes(): array
+    {
+        return ['in memory' => [false], 'in the client\'s store' => [true]];
+    }
+
+    /**
+     * Only a public address is judged, so only one is remembered: a bogon is answered here, and a
+     * zoned address or other text is refused, as it was. A visitor writing a new one a request into
+     * a header the selector trusts would otherwise make a new record, and get four more agents, each
+     * time.
+     */
+    #[DataProvider('recordHomes')]
+    public function testNoAgentIsRememberedForAnythingButAPublicAddress(bool $stored): void
+    {
+        $bogons = ['10.0.0.1', '127.0.0.1', '::1', 'fd00::7', 'fe80::1%eth0'];
+        $refused = [
+            self::PEER . '%eth0', '2606:4700:4700::1111%eth0', '2606:4700:4700::1111%' . str_repeat('z', 8000),
+            'not an address', str_repeat('a', 8192),
+        ];
+        for ($n = 0; $n < 20; $n++) {
+            $refused[] = str_pad("visitor {$n} ", 8192, 'x');
+        }
+        foreach ([false, true] as $failClosed) {
+            $store = $stored ? new ArrayStore() : null;
+            $stub = new Stub();
+            $core = self::core(new MwOptions(
+                client: new Client($store === null
+                    ? new Options(cache: false, retries: 0, httpClient: $stub->client)
+                    : new Options(retries: 0, cacheStore: $store, httpClient: $stub->client)),
+                ipSelector: self::selectors()->header('X-Client-IP'),
+                blockCondition: ['isBot' => true],
+                allowBots: true,
+                failClosed: $failClosed,
+                onWarn: static function (string $m): void {
+                },
+            ));
+
+            foreach ($bogons as $ip) {
+                $lookup = $core->evaluate(new Req(['x-client-ip' => $ip]), self::crawler(1));
+                self::assertTrue($lookup?->result?->isBogon, $ip);
+                self::assertFalse($lookup->blocked, $ip);
+            }
+            foreach ($refused as $ip) {
+                $why = substr($ip, 0, 40);
+                $lookup = $core->evaluate(new Req(['x-client-ip' => $ip]), self::crawler(1));
+                self::assertSame(ErrorKind::BadRequest, $lookup?->error?->kind, $why);
+                self::assertSame($failClosed, $lookup->blocked, $why);
+            }
+
+            self::assertSame([], self::remembered($core, $store));
+            self::assertCount(count($refused), $stub->requests);
+            foreach ($stub->requests as $request) {
+                self::assertSame('', $request->getUri()->getQuery(), 'no agent was sent');
+            }
+        }
+    }
+
+    /** Zones and other spellings of one public address neither add a record nor start its bound over. */
+    #[DataProvider('recordHomes')]
+    public function testOnePublicAddressKeepsOneRecordHoweverItIsWritten(bool $stored): void
+    {
+        $store = $stored ? new ArrayStore() : null;
+        $agents = [];
+        $core = self::core(new MwOptions(
+            client: self::botsAddress($agents, store: $store),
+            ipSelector: self::selectors()->header('X-Client-IP'),
+            blockCondition: ['isBot' => true],
+            allowBots: true,
+            onMissingField: 'ignore',
+        ));
+        $eval = fn (string $ip, int $n): ?Lookup => $core->evaluate(new Req(['x-client-ip' => $ip]), self::crawler($n));
+
+        for ($n = 1; $n <= 4; $n++) {
+            $eval('2606:4700:4700::1111', $n);
+        }
+        self::assertSame(array_map(self::crawler(...), [1, 2, 3, 4]), $agents, 'a public address has its four');
+        $record = self::remembered($core, $store);
+        self::assertCount(1, $record);
+
+        foreach (['2606:4700:4700::1111%1', '2606:4700:4700::1111%2'] as $zoned) {
+            $eval($zoned, 5);
+            self::assertNull($agents[array_key_last($agents)], $zoned);
+        }
+        self::assertTrue($eval('2606:4700:4700:0:0:0:0:1111', 5)?->blocked, 'another spelling is past the bound too');
+        self::assertNull($agents[array_key_last($agents)]);
+        self::assertSame($record, self::remembered($core, $store));
+
+        $eval('::ffff:' . self::PEER, 1);
+        $eval(self::PEER, 2);
+        self::assertCount(2, self::remembered($core, $store), 'a mapped address is the IPv4 address it carries');
+    }
+
+    /** @return array<string, mixed> The crawler-agent records, wherever this core keeps them. */
+    private static function remembered(Core $core, ?ArrayStore $store): array
+    {
+        if ($store === null) {
+            return (new \ReflectionProperty(Core::class, 'agents'))->getValue($core);
+        }
+        return array_filter(
+            $store->values,
+            static fn (string $key): bool => str_starts_with($key, 'vpndetection.agents.'),
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     public function testPastTheBoundAnAddressItsOperatorVouchesForStillPasses(): void
