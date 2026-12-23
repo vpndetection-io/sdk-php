@@ -19,7 +19,7 @@ info:
     email: support@vpndetection.io
     url: https://vpndetection.io
   termsOfService: https://vpndetection.io/terms
-  version: 2026.12.22
+  version: 2026.12.22.2
 servers:
   - url: https://api.vpndetection.io
     description: Production
@@ -352,14 +352,14 @@ paths:
                     error: API key sent over plain HTTP; use https://
         '429':
           description: |
-            A rate limit with `Retry-After`, or without it a spent allowance:
+            A rate limit with `Retry-After`, or without it a spent quota:
             the key's organization has used its quota, or a paid plan's overage
             cap, until it resets or the organization turns on overage or raises
-            the cap in Billing; with no key, the address's lookups for the UTC
-            day are used until 00:00 UTC, and a free key answers.
+            the cap in Billing; with no key, the address has used its own quota,
+            and a free key answers.
           headers:
             Retry-After:
-              description: Seconds to wait before retrying; absent on a spent allowance.
+              description: Seconds to wait before retrying; absent on a spent quota.
               required: false
               schema:
                 type: integer
@@ -389,11 +389,11 @@ paths:
                       this organization's quota is used; turn on overage, or raise its cap, in
                       Billing to keep answering: https://app.vpndetection.io/billing/plan
                 keylessDaySpent:
-                  summary: No key, past its address's lookups for the UTC day, without Retry-After
+                  summary: No key, past its address's quota, without Retry-After
                   value:
                     error: >-
-                      lookups without an API key from this address are used up until 00:00 UTC; a
-                      free key answers on:
+                      this address's quota without an API key is used until it resets; a free key
+                      answers on:
                       https://app.vpndetection.io/auth/signup?utm_source=api&utm_medium=referral&utm_campaign=keyless-limit
         '500':
           description: The VPN dataset could not be consulted.
@@ -515,14 +515,14 @@ paths:
                     error: API key sent over plain HTTP; use https://
         '429':
           description: |
-            A rate limit with `Retry-After`, or without it a spent allowance:
+            A rate limit with `Retry-After`, or without it a spent quota:
             the key's organization has used its quota, or a paid plan's overage
             cap, until it resets or the organization turns on overage or raises
-            the cap in Billing; with no key, the address's lookups for the UTC
-            day are used until 00:00 UTC, and a free key answers.
+            the cap in Billing; with no key, the address has used its own quota,
+            and a free key answers.
           headers:
             Retry-After:
-              description: Seconds to wait before retrying; absent on a spent allowance.
+              description: Seconds to wait before retrying; absent on a spent quota.
               required: false
               schema:
                 type: integer
@@ -552,11 +552,11 @@ paths:
                       this organization's quota is used; turn on overage, or raise its cap, in
                       Billing to keep answering: https://app.vpndetection.io/billing/plan
                 keylessDaySpent:
-                  summary: No key, past its address's lookups for the UTC day, without Retry-After
+                  summary: No key, past its address's quota, without Retry-After
                   value:
                     error: >-
-                      lookups without an API key from this address are used up until 00:00 UTC; a
-                      free key answers on:
+                      this address's quota without an API key is used until it resets; a free key
+                      answers on:
                       https://app.vpndetection.io/auth/signup?utm_source=api&utm_medium=referral&utm_campaign=keyless-limit
         '500':
           description: The VPN dataset could not be consulted.
@@ -739,15 +739,15 @@ paths:
                           this organization's quota is used until it resets; a paid plan answers on:
                           https://app.vpndetection.io/billing/plan
                 keylessDaySpent:
-                  summary: A batch of one with no key, past its address's lookups for the UTC day
+                  summary: A batch of one with no key, past its address's quota
                   value:
                     results: {}
                     errors:
                       8.8.8.8:
                         status: 429
                         error: >-
-                          lookups without an API key from this address are used up until 00:00 UTC;
-                          a free key answers on:
+                          this address's quota without an API key is used until it resets; a free
+                          key answers on:
                           https://app.vpndetection.io/auth/signup?utm_source=api&utm_medium=referral&utm_campaign=keyless-limit
                 lookupFailed:
                   summary: The VPN dataset could not be consulted, which fails every entry
@@ -833,10 +833,10 @@ paths:
         '429':
           description: |
             The rate limit refused the whole call, transient and with
-            `Retry-After`; a spent allowance refuses each entry in a `200` instead.
+            `Retry-After`; a spent quota refuses each entry in a `200` instead.
           headers:
             Retry-After:
-              description: Seconds to wait before retrying the call; absent on a spent allowance.
+              description: Seconds to wait before retrying the call; absent on a spent quota.
               required: false
               schema:
                 type: integer
