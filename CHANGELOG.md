@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.2.7 - 2026-12-23
+
+### Fixes
+
+- Middleware: allowBots remembers only a public address ([`f06eda1`](https://github.com/vpndetection-io/sdk-php/commit/f06eda1c096d1571d38fafff9179ef47556dfc08))
+- Spec 2026.12.22.2: a spent quota, in place of an allowance ([`855f24f`](https://github.com/vpndetection-io/sdk-php/commit/855f24f7544e23a177eeeb809252f13c2a58bc78))
+- Middleware: allowBots sends the User-Agent of 14 more named crawlers ([`7a10bb5`](https://github.com/vpndetection-io/sdk-php/commit/7a10bb5637f92977935ac59125b2fe6c1d8fe5d8))
+
 ## 5.2.6 - 2026-12-22
 
 ### Fixes
