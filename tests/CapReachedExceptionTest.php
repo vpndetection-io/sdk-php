@@ -110,10 +110,10 @@ final class CapReachedExceptionTest extends TestCase
         self::assertSame([], $second->calls);
     }
 
-    public function testASpentAllowanceThatIsNotCappedStaysTheBareException(): void
+    public function testASpentQuotaThatIsNotCappedStaysTheBareException(): void
     {
         $stub = new Stub(Stub::lookups([
-            self::IP => ['status' => 429, 'body' => ['error' => 'request allowance exceeded']],
+            self::IP => ['status' => 429, 'body' => ['error' => 'request quota exceeded']],
         ]));
         $client = new Client(new Options(cache: false, retries: 3, httpClient: $stub->client));
 

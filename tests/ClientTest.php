@@ -204,10 +204,10 @@ final class ClientTest extends TestCase
         }
     }
 
-    public function testA429WithoutRetryAfterIsASpentAllowanceAndIsNotRetried(): void
+    public function testA429WithoutRetryAfterIsASpentQuotaAndIsNotRetried(): void
     {
         $stub = new Stub(Stub::lookups([
-            '9.9.9.9' => ['status' => 429, 'body' => ['error' => 'request allowance exceeded']],
+            '9.9.9.9' => ['status' => 429, 'body' => ['error' => 'request quota exceeded']],
         ]));
         $client = new Client(new Options(cache: false, retries: 3, httpClient: $stub->client));
 
@@ -217,18 +217,18 @@ final class ClientTest extends TestCase
         } catch (VPNDetectionException $e) {
             self::assertSame(ErrorKind::QuotaExceeded, $e->kind);
         }
-        self::assertCount(1, $stub->calls, 'a spent allowance must not be hammered');
+        self::assertCount(1, $stub->calls, 'a spent quota must not be hammered');
     }
 
     /**
-     * A lookup with no key past its address's lookups for the day is a 429 with no `Retry-After`, a
-     * lookup's and a batch's whole call alike: sent once whatever `retries` says, `quota_exceeded`,
-     * and the API's own message, which says where a free key is, reaches the caller.
+     * A lookup with no key past its address's quota is a 429 with no `Retry-After`, a lookup's and
+     * a batch's whole call alike: sent once whatever `retries` says, `quota_exceeded`, and the
+     * API's own message, which says where a free key is, reaches the caller.
      */
-    public function testAKeylessDaySpentIsSentOnceAndKeepsTheApisMessage(): void
+    public function testASpentKeylessQuotaIsSentOnceAndKeepsTheApisMessage(): void
     {
-        $message = 'lookups without an API key are used up for today; a free key answers on: '
-            . 'https://app.vpndetection.io/auth/signup';
+        $message = 'this address\'s quota without an API key is used until it resets; a free key answers on: '
+            . 'https://app.vpndetection.io/auth/signup?utm_source=api&utm_medium=referral&utm_campaign=keyless-limit';
         $origin = new Origin(['spent' => $message]);
         try {
             $client = new Client(new Options(baseUrl: $origin->baseUrl, cache: false, retries: 3));
