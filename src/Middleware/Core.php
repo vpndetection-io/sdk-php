@@ -88,6 +88,20 @@ final class Core
         callable $defaultIpSelector,
     ) {
         Condition::validate($options->blockCondition);
+        // One that cannot be called fails the request that calls it, so it is refused here.
+        $calls = [
+            'skip' => $options->skip,
+            'ipSelector' => $options->ipSelector,
+            'onWarn' => $options->onWarn,
+            'onError' => $options->onError,
+        ];
+        foreach ($calls as $name => $given) {
+            if ($given !== null && !is_callable($given)) {
+                throw new \InvalidArgumentException(
+                    "vpndetection: {$name} must be callable, got " . get_debug_type($given)
+                );
+            }
+        }
         $this->clock = static fn (): float => microtime(true);
         $this->selector = $options->ipSelector ?? $defaultIpSelector;
         $this->client = $options->client ?? new Client(new ClientOptions(
