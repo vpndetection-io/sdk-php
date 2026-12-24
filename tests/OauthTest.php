@@ -496,6 +496,32 @@ final class OauthTest extends TestCase
         self::assertLessThan(3.5, $elapsed);
     }
 
+    public function testASignalDuringAWaitDoesNotEndThePollEarly(): void
+    {
+        if (!function_exists('pcntl_alarm')) {
+            self::markTestSkipped('needs ext-pcntl to raise a signal');
+        }
+        $stub = new OauthStub([['status' => 400, 'body' => ['error' => 'authorization_pending']]]);
+        $device = new DeviceAuthorization('mo_dc_x', 'BCDF-GHJK', 'https://app.example.test/device', 2, 3);
+        $async = pcntl_async_signals(true);
+        pcntl_signal(SIGALRM, static function (): void {
+        });
+        $started = microtime(true);
+        try {
+            pcntl_alarm(1);
+            $outcome = self::settle(static fn (): mixed
+                => self::client($stub)->oauth->pollDeviceToken('vpndetection-cli', $device));
+        } finally {
+            pcntl_alarm(0);
+            pcntl_signal(SIGALRM, SIG_DFL);
+            pcntl_async_signals($async);
+        }
+
+        self::assertGreaterThanOrEqual(1.95, microtime(true) - $started, 'expired before its deadline');
+        self::assertCount(0, $stub->requests);
+        self::assertOutcome($outcome, ['type' => 'expiredToken', 'status' => null], 'expires_in 2');
+    }
+
     public function testEveryOauthCallTakesAPerCallTimeoutBelowTheClients(): void
     {
         foreach (self::timedCalls() as $name => $call) {

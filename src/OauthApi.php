@@ -92,12 +92,18 @@ final class OauthApi
         // sleep(4294967297) returns after 1 s), and (int) of a float past
         // PHP_INT_MAX is negative, which time_nanosleep refuses with a ValueError.
         // So the wait goes to time_nanosleep in parts no part of which overflows.
+        // A handled signal ends time_nanosleep early, answering what was left, which is then slept.
         $this->sleep = static function (float $seconds): void {
+            $nap = static function (int $whole, int $nanoseconds): void {
+                while (is_array($left = time_nanosleep($whole, $nanoseconds))) {
+                    ['seconds' => $whole, 'nanoseconds' => $nanoseconds] = $left;
+                }
+            };
             for (; $seconds > self::LONGEST_SLEEP; $seconds -= self::LONGEST_SLEEP) {
-                time_nanosleep(self::LONGEST_SLEEP, 0);
+                $nap(self::LONGEST_SLEEP, 0);
             }
             $whole = (int) $seconds;
-            time_nanosleep($whole, (int) (($seconds - $whole) * 1e9));
+            $nap($whole, (int) (($seconds - $whole) * 1e9));
         };
     }
 
