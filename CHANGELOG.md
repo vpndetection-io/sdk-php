@@ -2,6 +2,23 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.3.0 - 2026-12-24
+
+### Features
+
+- Database: add the members the API serves that the SDK dropped ([`75564b9`](https://github.com/vpndetection-io/sdk-php/commit/75564b917cd815614bda17afe00dd506a042f500))
+- Middleware: log a refused key, a failed lookup and a missing key ([`140b5e8`](https://github.com/vpndetection-io/sdk-php/commit/140b5e8497d7e9896505e86e3d2e4b14800c4353))
+
+### Fixes
+
+- Middleware: send at most the first 1,024 bytes of a User-Agent ([`3e85110`](https://github.com/vpndetection-io/sdk-php/commit/3e85110c9b5b042299de9cae6ca0e10a53063421))
+- Middleware: report a plan gap inside an object, and a misspelled bound, by its path ([`e5d16ef`](https://github.com/vpndetection-io/sdk-php/commit/e5d16eff86625bc172b6e6c94e94972f21df8e55))
+- End a download on Guzzle 8 when storage never answers, at the client timeout ([`853be8f`](https://github.com/vpndetection-io/sdk-php/commit/853be8f26e5c1fe0060de34851e15a08763383da))
+- Middleware: refuse a skip, ipSelector, onWarn or onError that cannot be called ([`a87da01`](https://github.com/vpndetection-io/sdk-php/commit/a87da01459b10f4e8708d567570d2acabc2047ca))
+- End the device poll when a wait runs to its deadline, whatever the clock reads ([`3c97c58`](https://github.com/vpndetection-io/sdk-php/commit/3c97c58af23162cc2f38ef7376abd55f493960ca))
+- Middleware: allowBots sends the User-Agent of 8 more named crawlers ([`30a1912`](https://github.com/vpndetection-io/sdk-php/commit/30a1912d5468dd4d1285ac1d41dbab34d8df7d7f))
+- Spec 2026.12.23: the API's reference reworded ([`a998e23`](https://github.com/vpndetection-io/sdk-php/commit/a998e238104115061b5257735303f0170321516f))
+
 ## 5.2.7 - 2026-12-23
 
 ### Fixes
