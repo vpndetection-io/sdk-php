@@ -252,6 +252,33 @@ final class OauthTest extends TestCase
         self::assertOutcome($outcome, ['type' => 'expiredToken', 'status' => null], 'expires_in -3');
     }
 
+    // No corpus case: a timer can wake before the clock has moved the whole wait, and the wait
+    // that was cut to the deadline must still be the last.
+    public function testAWaitThatRanToTheDeadlineEndsThePollThoughTheTimerWokeEarly(): void
+    {
+        $stub = new OauthStub([['status' => 400, 'body' => ['error' => 'authorization_pending']]]);
+        $oauth = self::client($stub)->oauth;
+        $clock = 0.0;
+        (function () use (&$clock): void {
+            $this->now = static function () use (&$clock): float {
+                return $clock;
+            };
+            $this->sleep = static function (float $seconds) use (&$clock): void {
+                // A millisecond short of what was asked, and never standing still.
+                $clock += max($seconds - 0.001, 0.0008);
+            };
+        })->call($oauth);
+        $device = self::device([
+            'device_code' => 'mo_dc_poll', 'user_code' => 'BCDF-GHJK',
+            'verification_uri' => 'https://app.vpndetection.io/device', 'expires_in' => 10, 'interval' => 4,
+        ]);
+
+        $outcome = self::settle(static fn (): mixed => $oauth->pollDeviceToken('vpndetection-cli', $device));
+
+        self::assertCount(2, $stub->requests, 'a request went out after the last wait');
+        self::assertOutcome($outcome, ['type' => 'expiredToken', 'status' => null], 'expires_in 10');
+    }
+
     public function testAFailedAnswerIsAnOauthRefusalOnlyWhenItIsOne(): void
     {
         foreach (self::$corpus['errors']['cases'] as $case) {

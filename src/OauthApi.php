@@ -403,7 +403,9 @@ final class OauthApi
             // local expiry follows with no request sent.
             $left = $deadline - ($this->now)();
             ($this->sleep)((float) min($interval, max($left, 0.0)));
-            if (($this->now)() >= $deadline) {
+            // A wait that ran to the deadline ends the poll on its own: a timer can wake
+            // early, and the clock would then let one request more out at the deadline.
+            if ($left <= $interval || ($this->now)() >= $deadline) {
                 throw new OauthExpiredTokenException('expired_token');
             }
             try {
