@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use VPNDetection\Internal\Model\Database as WireDatabase;
 
 /**
- * One dataset FAMILY your organization is licensed for.
+ * One dataset FAMILY, with your organization's license beside it.
  *
  * A license is held against the family, while a download names one version, so
  * the IDs you pass to `download`, `downloadBytes`, `downloadUrl` and `checksums`

@@ -51,7 +51,7 @@ final class Client
     private readonly ?CacheInterface $store;
     private readonly int $concurrency;
 
-    /** The licensed dataset downloads, for keys that carry the `db.download` scope. */
+    /** The dataset downloads, for keys that carry the `db.download` scope. */
     public readonly DatabaseApi $database;
 
     /**

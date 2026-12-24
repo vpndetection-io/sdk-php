@@ -12,7 +12,9 @@ use VPNDetection\Result;
  * A condition is written in the shape of a `Result` and keyed by the same names it
  * uses, so what you write here reads like what you get back:
  *
- *     ['isVpn' => true]
+ *     ['location' => ['country' => ['CU', 'IR', 'KP']]]
+ *     [['isVpn' => true], ['isTor' => true]]
+ *     ['isDcproxy' => true, 'dcproxy' => ['hits' => ['gte' => 5]]]
  *     ['isVpn' => true, 'vpn' => ['provider' => 'nordvpn']]
  *
  * A rule on residential proxies or hosting also refuses people on iCloud Private Relay, Apple's

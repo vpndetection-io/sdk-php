@@ -15,7 +15,9 @@ use Psr\Http\Message\ResponseInterface;
  * it, or through a browser redirect with the authorization code flow. Reached
  * as `$client->oauth`.
  *
- * Every call takes a client ID, issued on request from support@vpndetection.io.
+ * Every call takes a client ID. Only a client VPNDetection registered, such as its CLI, can use the
+ * device flow. Any other app uses the authorization code flow, and its client ID is the https URL of
+ * a client metadata document it serves, or the ID that registering returns.
  * None of these requests carries the client's API key, and none needs one. Each
  * takes `['timeout' => seconds]`, bounding each request it sends.
  */

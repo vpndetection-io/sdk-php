@@ -19,7 +19,9 @@ use VPNDetection\Internal\Model\DatabaseMetadata as WireDatabaseMetadata;
 use VPNDetection\Internal\Model\DownloadList;
 
 /**
- * The licensed dataset downloads. Access is granted by contract, not self-serve.
+ * The dataset downloads. Every organization can download Tor IP, Relay IP and Relay Provider from
+ * the start, and the others need a license. `list` answers every database, and each one's
+ * `standing` says whether yours holds a license to it.
  *
  * Reached as `$client->database`.
  */
