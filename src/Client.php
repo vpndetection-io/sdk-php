@@ -80,7 +80,7 @@ final class Client
             $http,
             $options->retries,
             $options->timeout,
-            ownHttp: $options->httpClient === null,
+            ownHttp: $options->httpClient === null && !self::guzzleHandlerReplaced(),
         );
         $this->store = $options->cache ? $options->cacheStore : null;
         $this->cache = match (true) {
@@ -95,6 +95,18 @@ final class Client
         $this->concurrency = $options->concurrency;
         $this->database = new DatabaseApi(new WireDatabaseApi($http, $config), $this->transport, self::userAgent());
         $this->oauth = new OauthApi($this->transport, rtrim($options->baseUrl, '/'), self::userAgent());
+    }
+
+    // An app can replace Guzzle's default handler for the whole process (8.x's
+    // `Utils::setDefaultHandlerFactory`), and a client built after that is on it. No method says
+    // whether one did, so the property is read, and where it is gone the answer is yes.
+    private static function guzzleHandlerReplaced(): bool
+    {
+        if (!method_exists(\GuzzleHttp\Utils::class, 'setDefaultHandlerFactory')) {
+            return false;
+        }
+        return !property_exists(\GuzzleHttp\Utils::class, 'defaultHandlerFactory')
+            || (new \ReflectionProperty(\GuzzleHttp\Utils::class, 'defaultHandlerFactory'))->getValue() !== null;
     }
 
     /**

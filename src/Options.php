@@ -45,7 +45,8 @@ final class Options
          * right limit for a lookup and the wrong one for a body that reaches
          * gigabytes. What it still bounds depends on the Guzzle installed. On
          * Guzzle 8 it bounds the wait for storage to start answering, unless you
-         * pass an `httpClient` of your own. On Guzzle 7 it does not, and storage
+         * pass an `httpClient` of your own or have replaced Guzzle's default
+         * handler. On Guzzle 7 it does not, and storage
          * that never answers is given up on after PHP's `default_socket_timeout`,
          * 60 seconds by default. With `allow_url_fopen` off it bounds only the
          * connect.

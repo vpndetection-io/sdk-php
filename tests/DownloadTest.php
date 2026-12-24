@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace VPNDetection\Tests;
 
 use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\Utils;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use VPNDetection\Client;
@@ -330,6 +332,23 @@ final class DownloadTest extends TestCase
         $client = new Client(new Options(baseUrl: $this->origin->baseUrl, retries: 0, timeout: 0.5));
 
         self::assertSame('aaa', $client->database->downloadBytes('cdn_ip_v1', 'csvgz'));
+    }
+
+    // Such a handler may read `timeout` as a bound on the whole transfer, so it is not given one.
+    public function testAnAppsOwnDefaultHandlerIsNeverGivenABoundOnTheTransfer(): void
+    {
+        if (!method_exists(Utils::class, 'setDefaultHandlerFactory')) {
+            self::markTestSkipped('this Guzzle has no default handler to replace');
+        }
+        Utils::setDefaultHandlerFactory(static fn (): callable => new CurlHandler());
+        try {
+            $this->origin = new Origin(['lateBodyMs' => 1500]);
+            $client = new Client(new Options(baseUrl: $this->origin->baseUrl, retries: 0, timeout: 0.5));
+
+            self::assertSame('aaa', $client->database->downloadBytes('cdn_ip_v1', 'csvgz'));
+        } finally {
+            Utils::setDefaultHandlerFactory(null);
+        }
     }
 
     /** @param array{blobBytes?: int, storageStatus?: int, dieAfterBytes?: int, failFirst?: int} $options */
