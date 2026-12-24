@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace VPNDetection\Middleware;
 
-use VPNDetection\HeldMembers;
 use VPNDetection\Result;
 
 /**
@@ -15,8 +14,9 @@ use VPNDetection\Result;
  *
  *     ['isVpn' => true]
  *     ['isVpn' => true, 'vpn' => ['provider' => 'nordvpn']]
- *     ['isResproxy' => true, 'resproxy' => ['hits' => ['gte' => 5]]]
- *     ['vpn' => ['confidence' => ['high', 'medium']]]
+ *
+ * A rule on residential proxies or hosting also refuses people on iCloud Private Relay, Apple's
+ * service for iPhone and Mac users, whose addresses are often seen as both.
  *
  * A value may be a scalar (equality, strings without regard to case), a LIST meaning
  * any-of, a map of `gte`/`gt`/`lte`/`lt` bounding a number, or a nested condition. A
@@ -46,43 +46,29 @@ final class Condition
     }
 
     /**
-     * The top-level members a condition names that this answer did not carry.
+     * The members a condition names that this answer did not carry: a top-level member, or one
+     * inside an object the answer holds, by its path (`location.city`, `vpn.confidence`).
      *
      * A field your plan does not include is absent rather than false, so a condition
-     * naming one can never match and the block would silently never fire. Gating is
-     * per top-level member, which is why only the first path segment is checked: a
-     * detail object present but empty is a real answer meaning the flag is false, not
-     * a plan gap. The AS's `type`, which the free plan leaves out, is checked below its
-     * `asn` and reported by its path (`asn.type`).
+     * naming one can never match and the block would silently never fire. A detail
+     * object present but empty is a real answer meaning the flag above it is false, so
+     * nothing inside one is reported: `vpn` empty is not a plan gap. A populated object
+     * carries every member the plan includes, so a member missing there is one.
      *
-     * A locally answered bogon needs no special case: it is synthesized in the widest
-     * shape, so every member is present and nothing reads as missing.
+     * A bogon's answer reports nothing missing: it is synthesized in the widest shape,
+     * and a user agent's verdict, which it leaves empty, is no plan gap.
      *
      * @param array<mixed> $condition
      * @return list<string>
      */
     public static function missingMembers(array $condition, Result $result): array
     {
+        if ($result->isBogon) {
+            return [];
+        }
         $missing = [];
         foreach (self::asList($condition) as $one) {
-            foreach ($one as $member => $want) {
-                if (self::constraintCount($want) === 0 || in_array($member, $missing, true)) {
-                    continue;
-                }
-                if (!property_exists($result, (string) $member) || $result->{$member} === null) {
-                    $missing[] = (string) $member;
-                    continue;
-                }
-                if (
-                    $member === 'asn'
-                    && is_array($want)
-                    && self::constraintCount($want[HeldMembers::ASN] ?? null) > 0
-                    && $result->asn?->type === null
-                    && !in_array('asn.' . HeldMembers::ASN, $missing, true)
-                ) {
-                    $missing[] = 'asn.' . HeldMembers::ASN;
-                }
-            }
+            self::collectMissing($one, $result, '', $missing);
         }
         return $missing;
     }
@@ -183,6 +169,52 @@ final class Condition
         }
         /** @var array<string, mixed> $condition */
         return [$condition];
+    }
+
+    /**
+     * @param array<mixed> $condition
+     * @param list<string> $missing
+     */
+    private static function collectMissing(array $condition, object $value, string $prefix, array &$missing): void
+    {
+        foreach ($condition as $member => $want) {
+            if (self::constraintCount($want) === 0) {
+                continue;
+            }
+            $path = $prefix . $member;
+            $got = property_exists($value, (string) $member) ? $value->{$member} : null;
+            if ($got === null) {
+                if (!in_array($path, $missing, true)) {
+                    $missing[] = $path;
+                }
+                continue;
+            }
+            if (is_array($want) && !array_is_list($want) && !self::isBound($want)) {
+                // A nested condition over a number, a string or a flag, such as a misspelled
+                // `gtee` for `gte`, can never match, so each of its members is reported.
+                $inside = is_scalar($got) ? new \stdClass() : (self::populated($got) ? $got : null);
+                if ($inside !== null) {
+                    self::collectMissing($want, $inside, "{$path}.", $missing);
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a member is an object holding at least one property: an empty detail
+     * object is the answer under a false flag, never a plan gap.
+     */
+    private static function populated(mixed $value): bool
+    {
+        if (!is_object($value)) {
+            return false;
+        }
+        foreach (get_object_vars($value) as $property) {
+            if ($property !== null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
