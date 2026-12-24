@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace VPNDetection\Tests;
 
+use GuzzleHttp\ClientInterface;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use VPNDetection\Client;
@@ -274,7 +275,7 @@ final class DownloadTest extends TestCase
         self::assertCount(1, $this->origin->requestsTo('/blob'), 'a half-written body was fetched twice');
     }
 
-    // Guzzle from 8.2.1 raises the short body itself, from the stream, and that
+    // Guzzle from 8.3.0 raises the short body itself, from the stream, and that
     // must surface as the same network error rather than its RuntimeException.
     public function testDownloadBytesOfATransferThatDiesPartWayIsANetworkError(): void
     {
@@ -302,6 +303,33 @@ final class DownloadTest extends TestCase
         self::assertCount(2, $this->origin->requestsTo('/blob'), 'the 503 was not retried');
         self::assertSame(self::SMALL, $written);
         self::assertSame('aaa', (string) file_get_contents($path));
+    }
+
+    // Guzzle 7 can only bound each gap in the body as well, so it is left to PHP's own idle limit.
+    public function testStorageThatNeverAnswersEndsADownloadAtTheClientsTimeout(): void
+    {
+        if (ClientInterface::MAJOR_VERSION < 8) {
+            self::markTestSkipped('Guzzle 7 has no bound on the wait for headers alone');
+        }
+        $this->origin = new Origin(['silentSeconds' => 8]);
+        $client = new Client(new Options(baseUrl: $this->origin->baseUrl, retries: 0, timeout: 0.5));
+        $started = microtime(true);
+        try {
+            $client->database->downloadBytes('cdn_ip_v1', 'csvgz');
+            self::fail('a download from storage that never answers returned');
+        } catch (VPNDetectionException $e) {
+            self::assertSame(ErrorKind::Network, $e->kind);
+        }
+        self::assertLessThan(4.0, microtime(true) - $started, 'waited past the client\'s timeout');
+        self::assertCount(1, $this->origin->requestsTo('/blob'));
+    }
+
+    public function testTheClientsTimeoutNeverBoundsABodyUnderWay(): void
+    {
+        $this->origin = new Origin(['lateBodyMs' => 1500]);
+        $client = new Client(new Options(baseUrl: $this->origin->baseUrl, retries: 0, timeout: 0.5));
+
+        self::assertSame('aaa', $client->database->downloadBytes('cdn_ip_v1', 'csvgz'));
     }
 
     /** @param array{blobBytes?: int, storageStatus?: int, dieAfterBytes?: int, failFirst?: int} $options */

@@ -76,7 +76,12 @@ final class Client
         $http = $options->httpClient ?? new GuzzleClient();
         $this->lookupApi = new LookupApi($http, $config);
         $this->entitlementApi = new WireEntitlementApi($http, $config);
-        $this->transport = new Transport($http, $options->retries, $options->timeout);
+        $this->transport = new Transport(
+            $http,
+            $options->retries,
+            $options->timeout,
+            ownHttp: $options->httpClient === null,
+        );
         $this->store = $options->cache ? $options->cacheStore : null;
         $this->cache = match (true) {
             !$options->cache => null,

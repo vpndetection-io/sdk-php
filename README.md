@@ -191,7 +191,7 @@ if (!is_file($file) || hash_file('sha256', $file) !== $newest) {
 }
 ```
 
-Run it from cron once a day. The new file is written beside the old one and takes its name when it is complete, so a page that opens it at that moment gets one or the other, whole. It arrives in small pieces and isn't bound by `timeout`. `downloadBytes` returns the contents as a string, and for a large database that ends in PHP's fatal error about `memory_limit`.
+Run it from cron once a day. The new file is written beside the old one and takes its name when it is complete, so a page that opens it at that moment gets one or the other, whole. It arrives in small pieces, and `timeout` doesn't bound the transfer as a whole. `downloadBytes` returns the contents as a string, and for a large database that ends in PHP's fatal error about `memory_limit`.
 
 `list()` names the databases and your license for each, `metadata()` their columns, `downloads()` who fetched what, and `downloadUrl()` gives you a link that expires. The three that fetch take `build:`, for the build a webhook told you about. It is kept 7 days, and after that you get `BadRequest` with status 410. [The database API](https://docs.vpndetection.io/integrations/database-api?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php) covers the rest, and for a database you have no license for, [ask us for an evaluation](https://vpndetection.io/contact?purpose=evaluation&subject=Evaluation+license&utm_source=readme&utm_medium=referral&utm_campaign=sdk-php).
 

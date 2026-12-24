@@ -41,9 +41,14 @@ final class Options
         /**
          * Seconds one API call may take before it is abandoned, per attempt.
          *
-         * **A dataset transfer is deliberately exempt**, keeping only the
-         * connect bound: this is the right limit for a lookup and the wrong one
-         * for a body that reaches gigabytes.
+         * **A dataset transfer as a whole is deliberately exempt**: this is the
+         * right limit for a lookup and the wrong one for a body that reaches
+         * gigabytes. What it still bounds depends on the Guzzle installed. On
+         * Guzzle 8 it bounds the wait for storage to start answering, unless you
+         * pass an `httpClient` of your own. On Guzzle 7 it does not, and storage
+         * that never answers is given up on after PHP's `default_socket_timeout`,
+         * 60 seconds by default. With `allow_url_fopen` off it bounds only the
+         * connect.
          */
         public readonly float $timeout = 30.0,
         /**

@@ -54,6 +54,8 @@ final class Transport
         private readonly ClientInterface $http,
         private readonly int $defaultRetries,
         private readonly float $timeout,
+        /** Whether `$http` is the client this SDK built, on Guzzle's default handlers. */
+        private readonly bool $ownHttp = false,
     ) {
     }
 
@@ -127,6 +129,12 @@ final class Transport
         string $errorMessage,
         ?int $retries = null,
     ): ResponseInterface {
+        // Guzzle 8 sends a streamed request through its stream handler wherever allow_url_fopen
+        // is on, which ignores connect_timeout and takes `timeout` as the bound on the wait for
+        // the response's headers, never on the body. Every other handler would take it as a bound
+        // on the whole transfer, or, in Guzzle 7, on each gap within it.
+        $headersBounded = $this->ownHttp && ClientInterface::MAJOR_VERSION >= 8
+            && (bool) ini_get('allow_url_fopen');
         return $this->attempt(
             $request,
             $retries ?? $this->defaultRetries,
@@ -136,8 +144,8 @@ final class Transport
                 RequestOptions::STREAM => true,
                 RequestOptions::ALLOW_REDIRECTS => true,
                 // 30s is right for an API call and wrong for a body that
-                // reaches gigabytes, so only the connect phase keeps it.
-                RequestOptions::TIMEOUT => 0,
+                // reaches gigabytes, so it never bounds the transfer.
+                RequestOptions::TIMEOUT => $headersBounded ? $this->timeout : 0,
                 RequestOptions::CONNECT_TIMEOUT => $this->timeout,
             ],
             static fn (ResponseInterface $r): VPNDetectionException

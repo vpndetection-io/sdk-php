@@ -31,7 +31,7 @@ final class Origin
 
     /**
      * @param array{blobBytes?: int, storageStatus?: int, dieAfterBytes?: int, failFirst?: int,
-     *     stallSeconds?: int, trickleMs?: int, spent?: string} $options
+     *     stallSeconds?: int, trickleMs?: int, spent?: string, silentSeconds?: int, lateBodyMs?: int} $options
      */
     public function __construct(array $options = [])
     {
@@ -56,6 +56,12 @@ final class Origin
         }
         if (isset($options['trickleMs'])) {
             $env['ORIGIN_TRICKLE_MS'] = (string) $options['trickleMs'];
+        }
+        if (isset($options['silentSeconds'])) {
+            $env['ORIGIN_SILENT_SECONDS'] = (string) $options['silentSeconds'];
+        }
+        if (isset($options['lateBodyMs'])) {
+            $env['ORIGIN_LATE_BODY_MS'] = (string) $options['lateBodyMs'];
         }
         if (isset($options['spent'])) {
             $env['ORIGIN_SPENT'] = $options['spent'];

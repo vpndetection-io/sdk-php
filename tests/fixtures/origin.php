@@ -58,6 +58,24 @@ if ($trickle !== false) {
     exit;
 }
 
+// Object storage that takes the connection and never answers, or sends its headers at once and
+// only then, after a while, the body.
+$silent = getenv('ORIGIN_SILENT_SECONDS');
+if ($silent !== false && $path === '/blob') {
+    sleep((int) $silent);
+    exit;
+}
+$late = getenv('ORIGIN_LATE_BODY_MS');
+if ($late !== false && $path === '/blob') {
+    header('Content-Type: application/octet-stream');
+    header('Content-Length: 3');
+    echo 'a';
+    flush();
+    usleep((int) $late * 1000);
+    echo 'aa';
+    exit;
+}
+
 // A build the API no longer keeps.
 if ($path === '/api/v1/database/download' && ($_GET['build'] ?? null) === '20261029.abc123') {
     http_response_code(410);
