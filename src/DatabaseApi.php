@@ -244,7 +244,7 @@ final class DatabaseApi
         return $written;
     }
 
-    // Guzzle from 8.2.1 raises a short body itself, as a plain RuntimeException
+    // Guzzle from 8.3.0 raises a short body itself, as a plain RuntimeException
     // from read(), where earlier releases end it as an EOF for
     // assertWholeTransfer to catch. Either way it is the same retryable failure.
     private static function readChunk(ResponseInterface $response, StreamInterface $body, int $written): string

@@ -28,7 +28,7 @@ PROPS="${PROPS},invokerPackage=VPNDetection\\Internal"
 PROPS="${PROPS},apiPackage=Api,modelPackage=Model"
 PROPS="${PROPS},artifactVersion=1.0.0,licenseName=MIT"
 
-# The four wrapper schemas are inline in the spec, so the generator names them
+# Three wrapper schemas are inline in the spec, so the generator names them
 # after the operation and status code (DatabaseChecksum200ResponseChecksums).
 # --model-name-mappings does NOT reach an inline schema; only
 # --inline-schema-name-mappings does, keyed by the generator's own placeholder.
