@@ -19,6 +19,13 @@ final class Download
         public readonly DateTimeImmutable $created,
         /** Whether the dataset is an Open one, free under CC BY-SA 4.0. */
         public readonly bool $open = false,
+        /** The evaluation sample rather than the database itself. */
+        public readonly bool $sample = false,
+        public readonly ?int $httpStatus = null,
+        /** The key that made the request. Null when it could not be resolved. */
+        public readonly ?string $apiKeyId = null,
+        public readonly ?string $clientIp = null,
+        public readonly ?string $userAgent = null,
     ) {
     }
 
@@ -32,6 +39,11 @@ final class Download
             bytes: $w->getBytes(),
             created: Dates::required($w->getCreated()),
             open: $w->getOpen(),
+            sample: $w->getSample(),
+            httpStatus: $w->getHttpStatus(),
+            apiKeyId: $w->getApikeyId(),
+            clientIp: $w->getClientIp(),
+            userAgent: $w->getUserAgent(),
         );
     }
 }

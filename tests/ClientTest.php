@@ -888,7 +888,7 @@ final class ClientTest extends TestCase
         (new Client(new Options(httpClient: $stub->client)))->lookup('9.9.9.1');
 
         self::assertSame('Bearer secret', $stub->requests[0]->getHeaderLine('Authorization'));
-        // A key must be absent rather than empty: `Authorization: Bearer ` is a 401.
+        // A key must be absent rather than empty: `Authorization: Bearer ` is a credential nobody gave.
         self::assertFalse($stub->requests[1]->hasHeader('Authorization'));
         self::assertStringStartsWith('vpndetection-php/', $stub->requests[0]->getHeaderLine('User-Agent'));
         self::assertMatchesRegularExpression(
@@ -897,6 +897,58 @@ final class ClientTest extends TestCase
             'the version is bare, never the tag with its v',
         );
         self::assertSame('', $stub->requests[0]->getUri()->getQuery(), 'the key never rides in the query');
+    }
+
+    /** @return iterable<string, array{0: class-string, 1: class-string}> */
+    public static function wireModels(): iterable
+    {
+        $models = [
+            'LookupResponse' => 'Result', 'ClassDetail' => 'ClassDetail', 'ProxyDetail' => 'ProxyDetail',
+            'IspproxyDetail' => 'IspproxyDetail', 'PubproxyDetail' => 'PubproxyDetail', 'VpnDetail' => 'VpnDetail',
+            'CarrierDetail' => 'CarrierDetail', 'SatelliteDetail' => 'SatelliteDetail', 'SshDetail' => 'SshDetail',
+            'SmtpDetail' => 'SmtpDetail', 'WebDetail' => 'WebDetail', 'DnsResolverDetail' => 'DnsResolverDetail',
+            'BitTorrentDetail' => 'BitTorrentDetail', 'BotDetail' => 'BotDetail',
+            'UserAgentVerdict' => 'UserAgentVerdict', 'Location' => 'Location', 'Asn' => 'Asn',
+            'Company' => 'Company', 'AbuseContact' => 'AbuseContact',
+            'Database' => 'Database', 'DatabaseVersion' => 'DatabaseVersion',
+            'DatabaseFormatSize' => 'DatabaseFormatSize', 'DatabaseMetadata' => 'DatabaseMetadata',
+            'DatabaseMetadataColumn' => 'DatabaseMetadataColumn', 'DbChecksums' => 'DbChecksums',
+            'Download' => 'Download', 'Entitlement' => 'Entitlement', 'EntitlementApikey' => 'EntitlementApikey',
+            'EntitlementPlan' => 'EntitlementPlan', 'EntitlementUsage' => 'EntitlementUsage',
+        ];
+        foreach ($models as $wire => $ours) {
+            yield $ours => ["VPNDetection\\Internal\\Model\\{$wire}", "VPNDetection\\{$ours}"];
+        }
+    }
+
+    /**
+     * The public classes are written by hand, so a member nobody copies is dropped with every other
+     * test green.
+     *
+     * @param class-string $wire
+     * @param class-string $ours
+     */
+    #[DataProvider('wireModels')]
+    public function testEveryMemberThePinnedSpecServesIsOnThePublicClass(string $wire, string $ours): void
+    {
+        // `vpn.method` is deprecated and never returned.
+        $unserved = $ours === \VPNDetection\VpnDetail::class ? ['method'] : [];
+        $renamed = ['apikey_id' => 'apiKeyId'];
+        $served = array_map(
+            static fn (string $member): string => $renamed[$member]
+                ?? lcfirst(str_replace('_', '', ucwords($member, '_'))),
+            array_keys($wire::openAPITypes()),
+        );
+        $modeled = array_map(
+            static fn (\ReflectionParameter $p): string => $p->getName(),
+            (new \ReflectionMethod($ours, '__construct'))->getParameters(),
+        );
+
+        self::assertSame(
+            [],
+            array_values(array_diff($served, $modeled, $unserved)),
+            "{$ours} lacks what the spec serves",
+        );
     }
 
     public function testTheVersionInTheUserAgentDropsTheTagsV(): void

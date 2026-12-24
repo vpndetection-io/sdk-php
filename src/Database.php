@@ -45,6 +45,18 @@ final class Database
          * organization holds a `standard` license to it from the start.
          */
         public readonly bool $open = false,
+        /**
+         * When a rolling license next renews. Null when the license has no
+         * defined term, when `expires` sets a hard stop instead, and when there
+         * is none.
+         */
+        public readonly ?DateTimeImmutable $renewsAt = null,
+        /**
+         * The last day notice of non-renewal can be given for the term ending at
+         * `renewsAt`. Null whenever that is, and when the agreement records no
+         * notice period.
+         */
+        public readonly ?DateTimeImmutable $noticeDueAt = null,
     ) {
     }
 
@@ -62,6 +74,8 @@ final class Database
             standing: $w->getStanding(),
             versions: array_map(DatabaseVersion::fromWire(...), $w->getVersions()),
             open: $w->getOpen(),
+            renewsAt: Dates::immutable($w->getRenewsAt()),
+            noticeDueAt: Dates::immutable($w->getNoticeDueAt()),
         );
     }
 }
