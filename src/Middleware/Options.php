@@ -22,6 +22,7 @@ final class Options
          * different plans and entitled to different fields.
          */
         public readonly ?Client $client = null,
+        /** With none, or a blank one, and no `client`, the middleware warns when it is built. */
         public readonly ?string $apiKey = null,
         public readonly ?string $baseUrl = null,
         /**
@@ -53,7 +54,9 @@ final class Options
          * Where warnings go. Defaults to error_log. Each warning goes once an hour across requests
          * where the client has a PSR-16 store (`cacheStore`), and once per `Core` otherwise, which is
          * once per request under PHP-FPM. The one about a client address that is not public counts
-         * as one warning whatever the address, and names the first.
+         * as one warning whatever the address, and names the first. A lookup that fails on `network`,
+         * `server_error` or `rate_limited` is a warning at most once a minute, held in that store too:
+         * with none, once per `Core`, which under PHP-FPM is every request that fails.
          *
          * @var null|callable(string): void
          */
@@ -61,8 +64,8 @@ final class Options
         /**
          * A PSR-16 cache to keep answers in across requests, such as your
          * framework's: under PHP-FPM or mod_php the client is built for every
-         * request, and its own cache with it. It also holds the once-a-minute error
-         * log and the once-an-hour warnings across requests. Ignored when `client`
+         * request, and its own cache with it. It also holds the once-a-minute lines
+         * about failed lookups and the once-an-hour warnings across requests. Ignored when `client`
          * is given: that client's own store, if it has one, serves instead.
          */
         public readonly ?CacheInterface $cacheStore = null,
@@ -85,10 +88,11 @@ final class Options
         public readonly bool $allowBots = false,
         /**
          * Where error-level messages go: a spent quota, a `429` the client raises as `quota_exceeded`
-         * (as it does a lookup whose answer carries `capReached` true, none does today). At most one a
-         * minute across requests where the client has a PSR-16 store (`cacheStore`), and per `Core`
-         * otherwise, which is per request under PHP-FPM. Defaults to `error_log`, prefixed `error`; an
-         * adapter points it at its framework's logger.
+         * (as it does a lookup whose answer carries `capReached` true, none does today), and a key the
+         * API refuses (`unauthorized`, `forbidden`). Each of the two at most once a minute across
+         * requests where the client has a PSR-16 store (`cacheStore`), and per `Core` otherwise, which
+         * is per request under PHP-FPM. Defaults to `error_log`, prefixed `error`; an adapter points it
+         * at its framework's logger.
          *
          * @var null|callable(string): void
          */

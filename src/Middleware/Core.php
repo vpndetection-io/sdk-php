@@ -32,10 +32,15 @@ final class Core
     private const AGENTS_MAX_ADDRESSES = 10_000;
     private const AGENTS_MAX_BYTES = 4_000_000;
 
-    /** The least time between two error-level messages about a spent quota, in seconds. */
-    private const QUOTA_LOG_SECONDS = 60;
-    /** The key in the client's PSR-16 store that holds the quota log's minute across requests. */
+    /** The most bytes of an agent the API reads, and so the most that is sent. */
+    private const AGENT_BYTES = 1024;
+
+    /** The least time between two lines of one kind about a failed lookup, in seconds. */
+    private const LOG_SECONDS = 60;
+    /** The keys in the client's PSR-16 store that hold each line's minute across requests: a clock of its own each. */
     private const QUOTA_LOG_KEY = 'vpndetection.quota_logged';
+    private const REFUSED_LOG_KEY = 'vpndetection.refused_key_logged';
+    private const FAILED_LOG_KEY = 'vpndetection.failed_logged';
     /** How long a warning is held in the client's PSR-16 store, once said: an hour. */
     private const WARN_TTL_SECONDS = 3600;
     /** The key prefix of a warning in the client's PSR-16 store: 40 hex of its kind's digest follow, inside 64 characters. */
@@ -67,10 +72,13 @@ final class Core
     private array $agents = [];
     private int $agentBytes = 0;
     /**
-     * When this instance last logged a spent quota, as the clock reads, or null before the first. The bound
-     * where the client has no PSR-16 store or the store failed; with one, the store holds it across requests.
+     * When this instance last logged each line about a failed lookup, as the clock reads, by its key. The
+     * bound where the client has no PSR-16 store or the store failed; with one, the store holds it across
+     * requests.
+     *
+     * @var array<string, float>
      */
-    private ?float $quotaLoggedAt = null;
+    private array $loggedAt = [];
     /** @var \Closure(): float Seconds, read for this instance's once-a-minute bound; a test swaps it. */
     private \Closure $clock;
 
@@ -89,6 +97,14 @@ final class Core
             timeout: $options->timeout,
             cacheStore: $options->cacheStore,
         ));
+        // An unset environment variable reads as no key, and nothing else would say so. Said once,
+        // and once an hour across requests where the client has a PSR-16 store.
+        if ($options->client === null && trim($options->apiKey ?? '') === '') {
+            $this->warn(
+                'no API key is set, so a block condition may never match. Set apiKey (api_key in a '
+                . 'framework\'s config), or pass a client of your own: https://app.vpndetection.io'
+            );
+        }
     }
 
     /** Whether a condition was configured at all. */
@@ -101,13 +117,15 @@ final class Core
      * Classify one request. Answers null when `skip` claimed it.
      *
      * A failed LOOKUP is not thrown: it lands on `Lookup::$error` and the request is
-     * let through. A key past its quota is one (`quota_exceeded`, a `429` with no answer, or an
-     * answer carrying `capReached`, none does today, as the error's `result`): nothing is attached
-     * and no condition is evaluated, `failClosed` refuses the request, and an error-level message
-     * says so at most once a minute: across requests where the client has a PSR-16 store (an adapter
-     * passes the framework's), per instance, so per request under PHP-FPM, where it has none. What
-     * CAN throw is a misconfiguration - a condition naming a member the plan does not serve, with
-     * `onMissingField` set to throw.
+     * let through, or refused under `failClosed`, with nothing attached and no condition
+     * evaluated. A key past its quota (`quota_exceeded`, a `429` with no answer, or an answer
+     * carrying `capReached`, none does today, as the error's `result`) and a key the API refuses
+     * (`unauthorized`, `forbidden`) are each logged as an error through `onError`, and a failure
+     * that passes by itself (`network`, `server_error`, `rate_limited`) as a warning through
+     * `onWarn`, each at most once a minute: across requests where the client has a PSR-16 store
+     * (an adapter passes the framework's), and per instance, so per request under PHP-FPM, where
+     * it has none. What CAN throw is a misconfiguration - a condition naming a member the plan
+     * does not serve, with `onMissingField` set to throw.
      *
      * @param ?string $userAgent The request's own `User-Agent` header, sent with the
      *     lookup when `allowBots` is on, it names a crawler and the client address is
@@ -150,9 +168,7 @@ final class Core
         try {
             $result = $this->client->lookup($ip, $agent === '' ? [] : ['userAgent' => $agent]);
         } catch (VPNDetectionException $error) {
-            if ($error->kind === ErrorKind::QuotaExceeded) {
-                $this->reportQuotaExceeded($error);
-            }
+            $this->reportFailure($error);
             return new Lookup(blocked: $this->options->failClosed, ip: $ip, error: $error);
         }
         if ($agent !== '' && $result->userAgent === null) {
@@ -317,35 +333,95 @@ final class Core
         return array_sum(array_map('strlen', $agents)) ?: 1;
     }
 
+    // A site that fails open hears of a failed lookup nowhere else. A spent quota and a refused key
+    // are errors, a failure that passes by itself is a warning, and a `bad_request` is said nowhere,
+    // since a visitor can cause one. None carries a word of the answer or of the request, bar the
+    // spent quota's, which gives the API's own.
+    private function reportFailure(VPNDetectionException $error): void
+    {
+        $kind = $error->kind->value;
+        $outcome = $this->options->failClosed ? 'refused' : 'let through';
+        switch ($error->kind) {
+            case ErrorKind::QuotaExceeded:
+                $this->reportQuotaExceeded($error);
+                break;
+            case ErrorKind::Unauthorized:
+            case ErrorKind::Forbidden:
+                if ($this->due(self::REFUSED_LOG_KEY)) {
+                    $this->logError(
+                        "a lookup raised {$kind}: the API refused this API key, so requests are not being "
+                        . "checked. This one was {$outcome}, with nothing attached. Set a key that works "
+                        . '(logged at most once a minute).'
+                    );
+                }
+                break;
+            case ErrorKind::Network:
+            case ErrorKind::ServerError:
+            case ErrorKind::RateLimited:
+                // Not `warn`, which says a misconfiguration once: a failure comes back.
+                if ($this->due(self::FAILED_LOG_KEY)) {
+                    $this->say(
+                        "a lookup raised {$kind}, so this request was {$outcome} without being checked "
+                        . '(logged at most once a minute).'
+                    );
+                }
+                break;
+        }
+    }
+
     // The one loud signal a site that fails open gets when its key is past its quota, a `429` with
     // no answer or an answer carrying `cap_reached` (none does today): every request is let through
-    // with no answer, so it says so at error level, once a minute however many are refused. The
-    // minute is held in the client's PSR-16 store, since a request builds its own instance; this
-    // instance holds it where there is no store, or it failed.
+    // with no answer, so it says so at error level, once a minute however many are refused.
     private function reportQuotaExceeded(VPNDetectionException $error): void
     {
-        $now = ($this->clock)();
-        $claim = $this->claimSlot(self::QUOTA_LOG_KEY, self::QUOTA_LOG_SECONDS);
-        if ($claim === false) {
+        if (!$this->due(self::QUOTA_LOG_KEY)) {
             return;
         }
-        if ($claim === null && $this->quotaLoggedAt !== null && $now - $this->quotaLoggedAt < self::QUOTA_LOG_SECONDS) {
-            return;
-        }
-        $this->quotaLoggedAt = $now;
-        $message = sprintf(
+        $this->logError(sprintf(
             '%s: %s. %s',
             ErrorKind::QuotaExceeded->value,
             $error->getMessage(),
             $this->options->failClosed
                 ? 'Requests are refused (failClosed) until it is raised.'
                 : 'Requests are let through with no answer attached until it is raised.',
-        );
+        ));
+    }
+
+    /**
+     * Whether the line kept under `$key` is due: none in the last minute. The minute is held in the
+     * client's PSR-16 store, since a request builds its own instance; this instance holds it where
+     * there is no store, or it failed.
+     */
+    private function due(string $key): bool
+    {
+        $now = ($this->clock)();
+        $claim = $this->claimSlot($key, self::LOG_SECONDS);
+        if ($claim === false) {
+            return false;
+        }
+        if ($claim === null && isset($this->loggedAt[$key]) && $now - $this->loggedAt[$key] < self::LOG_SECONDS) {
+            return false;
+        }
+        $this->loggedAt[$key] = $now;
+        return true;
+    }
+
+    private function logError(string $message): void
+    {
         if ($this->options->onError !== null) {
             ($this->options->onError)($message);
             return;
         }
         error_log("[vpndetection] error: {$message}");
+    }
+
+    private function say(string $message): void
+    {
+        if ($this->options->onWarn !== null) {
+            ($this->options->onWarn)($message);
+            return;
+        }
+        error_log("[vpndetection] {$message}");
     }
 
     // A served answer without `user_agent` judged nothing, so allowBots can let no
@@ -410,11 +486,7 @@ final class Core
         if ($this->claimSlot(self::WARN_KEY . substr(hash('sha256', $kind), 0, 40), self::WARN_TTL_SECONDS) === false) {
             return;
         }
-        if ($this->options->onWarn !== null) {
-            ($this->options->onWarn)($message);
-            return;
-        }
-        error_log("[vpndetection] {$message}");
+        $this->say($message);
     }
 
     /**

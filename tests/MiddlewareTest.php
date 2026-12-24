@@ -828,6 +828,7 @@ final class MiddlewareTest extends TestCase
         self::assertSame([], $logged);
     }
 
+    // Nor a refused key, which is an error of its own.
     public function testALookupThatIsNotAQuotaFailureLogsNothingAtErrorLevel(): void
     {
         foreach ([
@@ -835,7 +836,6 @@ final class MiddlewareTest extends TestCase
             'a keyless answer' => [200, ['ip' => '146.70.116.130', 'is_vpn' => false]],
             'an outage' => [500, ['error' => 'boom']],
             'a bad request' => [400, ['error' => 'not a valid IP address']],
-            'a rejected key' => [401, ['error' => 'invalid API key']],
         ] as $why => [$status, $body]) {
             $logged = [];
             $core = self::core(new MwOptions(
@@ -986,6 +986,7 @@ final class MiddlewareTest extends TestCase
         $warnings = [];
         $core = new Core(
             new MwOptions(
+                apiKey: 'k',
                 blockCondition: ['isVpn' => true],
                 onWarn: function (string $m) use (&$warnings): void {
                     $warnings[] = $m;
@@ -1542,6 +1543,240 @@ final class MiddlewareTest extends TestCase
                 }
             }
         }
+    }
+
+    /** The words for a lookup that failed, as this core says them. */
+    private static function failureLine(string $kind, bool $failClosed): string
+    {
+        $outcome = $failClosed ? 'refused' : 'let through';
+        return $kind === 'unauthorized' || $kind === 'forbidden'
+            ? "a lookup raised {$kind}: the API refused this API key, so requests are not being checked. "
+                . "This one was {$outcome}, with nothing attached. Set a key that works (logged at most once a minute)."
+            : "a lookup raised {$kind}, so this request was {$outcome} without being checked "
+                . '(logged at most once a minute).';
+    }
+
+    /**
+     * @param array<string, mixed> $case A `status`, and the `headers` and `body` it is served with.
+     * @param list<string> $errors
+     * @param list<string> $warnings
+     */
+    private static function failing(array $case, bool $failClosed, array &$errors, array &$warnings, ?ArrayStore $store = null): Core
+    {
+        $stub = new Stub(Stub::lookups([self::PUBLIC_IP => [
+            'status' => $case['status'], 'headers' => $case['headers'], 'body' => $case['body'],
+        ]]));
+        return self::core(new MwOptions(
+            client: new Client(new Options(cache: $store !== null, retries: 0, cacheStore: $store, httpClient: $stub->client)),
+            blockCondition: ['isVpn' => true],
+            failClosed: $failClosed,
+            onWarn: static function (string $m) use (&$warnings): void {
+                $warnings[] = $m;
+            },
+            onError: static function (string $m) use (&$errors): void {
+                $errors[] = $m;
+            },
+        ));
+    }
+
+    public function testAFailedLookupIsSaidAtItsLevelOnceAMinute(): void
+    {
+        $failed = self::corpus()['failedLookups'];
+        self::assertNotEmpty($failed['cases']);
+        foreach ($failed['cases'] as $case) {
+            foreach ([false, true] as $failClosed) {
+                $why = "{$case['name']}, " . ($failClosed ? 'failClosed' : 'fail open');
+                $errors = $warnings = [];
+                $core = self::failing($case, $failClosed, $errors, $warnings);
+                $now = 1000.0;
+                (new \ReflectionProperty(Core::class, 'clock'))->setValue($core, static function () use (&$now): float {
+                    return $now;
+                });
+                $want = $case['log'] === null ? [] : [self::failureLine($case['log']['names'], $failClosed)];
+                $wanted = ($case['log']['level'] ?? '') === 'error' ? [$want, []] : [[], $want];
+
+                for ($i = 0; $i < 5; $i++) {
+                    $lookup = $core->evaluate(new Req());
+                    self::assertSame(
+                        !$failed['expect'][$failClosed ? 'failClosed' : 'failOpen']['passes'],
+                        $lookup?->blocked,
+                        $why,
+                    );
+                    self::assertNotNull($lookup->error, $why);
+                    self::assertNull($lookup->result, $why);
+                    $now += 11;
+                }
+                self::assertSame($wanted, [$errors, $warnings], "{$why}: five requests, one line");
+
+                // A minute on, the next failure says so again.
+                $now = 1060.0;
+                $core->evaluate(new Req());
+                self::assertCount(2 * count($want), [...$errors, ...$warnings], "{$why}: a minute on");
+            }
+        }
+    }
+
+    // Each line has a clock of its own, so a refused key does not hide an outage or a spent quota.
+    public function testARefusedKeyAPassingFailureAndASpentQuotaEachHaveAClock(): void
+    {
+        $quota = self::corpus()['quotaSpent'];
+        $stub = new Stub(Stub::lookups([self::PUBLIC_IP => [
+            ['status' => 401, 'body' => ['error' => 'unknown API key']],
+            ['status' => 503, 'body' => ['rc' => 'UNAVAILABLE']],
+            ['status' => $quota['status'], 'headers' => $quota['headers'], 'body' => $quota['body']],
+        ]]));
+        $errors = $warnings = [];
+        $core = self::core(new MwOptions(
+            client: self::client($stub),
+            onWarn: static function (string $m) use (&$warnings): void {
+                $warnings[] = $m;
+            },
+            onError: static function (string $m) use (&$errors): void {
+                $errors[] = $m;
+            },
+        ));
+        foreach ([1, 2, 3] as $_) {
+            $core->evaluate(new Req());
+        }
+        self::assertCount(2, $errors);
+        self::assertStringContainsString('unauthorized', $errors[0]);
+        self::assertStringContainsString('quota_exceeded', $errors[1]);
+        self::assertSame([self::failureLine('server_error', false)], $warnings);
+    }
+
+    public function testAnUnreachableApiIsAWarningOnceAMinute(): void
+    {
+        $warnings = [];
+        $core = self::core(new MwOptions(
+            client: self::client(new Stub(Stub::lookups([self::PUBLIC_IP => Stub::transportFailure()]))),
+            onWarn: static function (string $m) use (&$warnings): void {
+                $warnings[] = $m;
+            },
+        ));
+        foreach ([1, 2, 3] as $_) {
+            $core->evaluate(new Req());
+        }
+        self::assertSame([self::failureLine('network', false)], $warnings);
+    }
+
+    public function testAFailedLookupIsSaidOncePerMinuteAcrossInstancesSharingAStore(): void
+    {
+        $cases = array_column(self::corpus()['failedLookups']['cases'], null, 'name');
+        foreach (['unknown-key' => 'errors', 'server-fault' => 'warnings'] as $name => $sink) {
+            $store = new ArrayStore();
+            $errors = $warnings = [];
+            foreach ([1, 2, 3] as $_) {
+                // PHP-FPM builds the core afresh for every request.
+                self::failing($cases[$name], false, $errors, $warnings, $store)->evaluate(new Req());
+            }
+            self::assertCount(1, $sink === 'errors' ? $errors : $warnings, $name);
+        }
+    }
+
+    public function testAFailedLookupGoesToTheErrorLogWithoutASink(): void
+    {
+        $log = (string) tempnam(sys_get_temp_dir(), 'log');
+        $was = ini_set('error_log', $log);
+        try {
+            foreach ([401, 503] as $status) {
+                self::core(new MwOptions(client: self::client(new Stub(Stub::lookups([
+                    self::PUBLIC_IP => ['status' => $status, 'body' => ['error' => 'no']],
+                ])))))->evaluate(new Req());
+            }
+            $written = (string) file_get_contents($log);
+        } finally {
+            ini_set('error_log', (string) $was);
+            unlink($log);
+        }
+        self::assertStringContainsString('[vpndetection] error: ' . self::failureLine('unauthorized', false), $written);
+        self::assertStringContainsString('[vpndetection] ' . self::failureLine('server_error', false), $written);
+    }
+
+    public function testAMiddlewareWithNoKeyWarnsOnceWhenItIsBuilt(): void
+    {
+        $noKey = self::corpus()['noKey'];
+        $warnings = [];
+        $onWarn = static function (string $m) use (&$warnings): void {
+            $warnings[] = $m;
+        };
+        foreach ($noKey['keys'] as $key) {
+            $warnings = [];
+            self::core(new MwOptions(apiKey: $key, onWarn: $onWarn));
+            self::assertCount($noKey['warnings'], $warnings, var_export($key, true));
+            self::assertStringContainsString($noKey['names'], $warnings[0]);
+            self::assertStringContainsString('apiKey', $warnings[0]);
+            self::assertStringContainsString('https://app.vpndetection.io', $warnings[0]);
+            self::assertStringContainsString('may never match', $warnings[0]);
+        }
+
+        // A key, or a client of the caller's, is nothing to warn of.
+        $warnings = [];
+        self::core(new MwOptions(apiKey: 'k', onWarn: $onWarn));
+        self::core(new MwOptions(client: new Client(new Options()), onWarn: $onWarn));
+        self::assertSame([], $warnings);
+
+        // Under PHP-FPM every request builds a core, and the client's store holds the once.
+        $store = new ArrayStore();
+        foreach ([1, 2, 3] as $_) {
+            self::core(new MwOptions(cacheStore: $store, onWarn: $onWarn));
+        }
+        self::assertCount(1, $warnings);
+    }
+
+    public function testAnOptionTheCoreCallsThatCannotBeCalledIsRefusedWhenBuilt(): void
+    {
+        foreach (['skip', 'ipSelector', 'onWarn', 'onError'] as $name) {
+            foreach (['App\\Missing::method', ['App\\Missing', 'method'], 'not a function'] as $given) {
+                try {
+                    self::core(new MwOptions(...['client' => new Client(new Options()), $name => $given]));
+                    self::fail("the core took a {$name} it cannot call");
+                } catch (\InvalidArgumentException $e) {
+                    self::assertStringContainsString("{$name} must be callable", $e->getMessage());
+                }
+            }
+        }
+    }
+
+    public function testALongAgentIsCutSoARefusedVisitorStaysRefused(): void
+    {
+        $case = self::corpus()['longAgent'];
+        foreach ($case['agents'] as $agent) {
+            $long = $agent['prefix'] . str_repeat($agent['repeat'], $agent['times']);
+            $stub = self::serving(['ip' => self::PUBLIC_IP, 'is_vpn' => true]);
+            $lookup = self::core(new MwOptions(
+                client: self::client($stub),
+                blockCondition: self::toIdiom($case['condition']),
+                allowBots: true,
+                onMissingField: 'ignore',
+            ))->evaluate(new Req(), $long);
+
+            self::assertSame($case['expect']['blocked'], $lookup?->blocked, $agent['repeat']);
+            self::assertCount($case['expect']['requests'], $stub->requests);
+            self::assertSame(substr($long, 0, $agent['sentBytes']), self::sentQuery($stub)['user_agent'] ?? null);
+        }
+    }
+
+    public function testACoreBuiltFromAKeySendsItAndGivesUpAtItsOwnBound(): void
+    {
+        $origin = new Origin(['stallSeconds' => 6]);
+        $core = self::core(new MwOptions(apiKey: 'k', baseUrl: $origin->baseUrl, onWarn: static function (): void {
+        }));
+        $started = microtime(true);
+        try {
+            $lookup = $core->evaluate(new Req());
+        } finally {
+            $elapsed = microtime(true) - $started;
+            $origin->stop();
+        }
+
+        self::assertFalse($lookup?->blocked);
+        self::assertSame(ErrorKind::Network, $lookup?->error?->kind);
+        $sent = $origin->requests();
+        self::assertCount(1, $sent, 'a request path retries nothing by default');
+        self::assertSame('/' . self::PUBLIC_IP, $sent[0]['path']);
+        self::assertSame('Bearer k', $sent[0]['headers']['authorization'] ?? null);
+        self::assertGreaterThanOrEqual(2.2, $elapsed, 'gave up before its 2.5 s bound');
+        self::assertLessThan(4.0, $elapsed, 'held the request past its 2.5 s bound');
     }
 }
 
