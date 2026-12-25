@@ -201,7 +201,7 @@ final class Transport
         if (!$model instanceof $class) {
             throw Errors::malformed(sprintf('expected %s', $class), $status);
         }
-        $unmet = self::unmet($model, $class, '') ?? self::nullHeldMember($decoded, $class);
+        $unmet = self::unmet($model, $class, '') ?? self::nullLookupMember($decoded, $class);
         if ($unmet !== null) {
             throw Errors::malformed(sprintf('the API answered %s', $unmet), $status);
         }
@@ -359,17 +359,20 @@ final class Transport
     }
 
     /**
-     * A member the answer serves as null that its public type holds at a plain one, as an unmet
-     * requirement: the generated model reads a null member as absent, which it refused while the
-     * spec required `is_vpn` and `type`, and the spec lets an answer leave each out.
+     * A member of a lookup answer served as null, as an unmet requirement: the generated model
+     * reads it as absent, so a null `vpn` or `web` would be an answer with the member left out.
+     * The spec types none of them nullable, nor `asn.type`, which is checked here too.
      */
-    private static function nullHeldMember(mixed $decoded, string $class): ?string
+    private static function nullLookupMember(mixed $decoded, string $class): ?string
     {
         if ($class !== LookupResponse::class || !$decoded instanceof \stdClass) {
             return null;
         }
-        if (property_exists($decoded, HeldMembers::IS_VPN) && $decoded->{HeldMembers::IS_VPN} === null) {
-            return sprintf("an answer that breaks the spec ('%s' can't be null)", HeldMembers::IS_VPN);
+        foreach (LookupResponse::attributeMap() as $property => $name) {
+            if (property_exists($decoded, $name) && $decoded->{$name} === null
+                && !LookupResponse::isNullable($property)) {
+                return sprintf("an answer that breaks the spec ('%s' can't be null)", $name);
+            }
         }
         $asn = $decoded->asn ?? null;
         if ($asn instanceof \stdClass && property_exists($asn, HeldMembers::ASN) && $asn->{HeldMembers::ASN} === null) {

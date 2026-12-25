@@ -22,6 +22,19 @@ file_put_contents(
     FILE_APPEND,
 );
 
+// Answers written by the test, the one a request gets named by its path: /answer/<n>/...
+$answers = getenv('ORIGIN_ANSWERS');
+if ($answers !== false && preg_match('#^/answer/(\d+)/#', $path, $m) === 1) {
+    $answer = json_decode((string) file_get_contents($answers), true)[(int) $m[1]];
+    http_response_code($answer['status']);
+    header('Content-Type: application/json');
+    foreach ($answer['headers'] as $line) {
+        header($line);
+    }
+    echo $answer['body'];
+    exit;
+}
+
 // A lookup with no key past its address's quota: a 429 with no Retry-After,
 // whatever the call, so a test can count how often it was sent.
 $spent = getenv('ORIGIN_SPENT');

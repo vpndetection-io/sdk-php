@@ -31,7 +31,8 @@ final class Origin
 
     /**
      * @param array{blobBytes?: int, storageStatus?: int, dieAfterBytes?: int, failFirst?: int,
-     *     stallSeconds?: int, trickleMs?: int, spent?: string, silentSeconds?: int, lateBodyMs?: int} $options
+     *     stallSeconds?: int, trickleMs?: int, spent?: string, silentSeconds?: int, lateBodyMs?: int,
+     *     answers?: list<array{status: int, headers: list<string>, body: string}>} $options
      */
     public function __construct(array $options = [])
     {
@@ -62,6 +63,10 @@ final class Origin
         }
         if (isset($options['lateBodyMs'])) {
             $env['ORIGIN_LATE_BODY_MS'] = (string) $options['lateBodyMs'];
+        }
+        if (isset($options['answers'])) {
+            $env['ORIGIN_ANSWERS'] = $dir . '/answers.json';
+            file_put_contents($env['ORIGIN_ANSWERS'], json_encode($options['answers'], JSON_THROW_ON_ERROR));
         }
         if (isset($options['spent'])) {
             $env['ORIGIN_SPENT'] = $options['spent'];
