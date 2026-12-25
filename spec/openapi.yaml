@@ -22,7 +22,7 @@ info:
     email: support@vpndetection.io
     url: https://vpndetection.io
   termsOfService: https://vpndetection.io/terms
-  version: 2026.12.23
+  version: 2026.12.25
 servers:
   - url: https://api.vpndetection.io
     description: Production
@@ -900,7 +900,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/KeyOverHttp'
+          $ref: '#/components/responses/KeyNotAccepted'
         '503':
           $ref: '#/components/responses/KeyCheckUnavailable'
       security:
@@ -970,8 +970,10 @@ paths:
         '403':
           description: >-
             Your organization has no license for this database (`NOT_LICENSED`), or has one that
-            ended or hasn't started (`LICENSE_EXPIRED`). `KEY_OVER_HTTP` is a key sent over
-            `http://`: use `https://`, and rotate the key.
+            ended or hasn't started (`LICENSE_EXPIRED`). `IP_NOT_ALLOWED` is a good key sent from an
+            address its list, or your organization's, leaves out: add the address your server goes
+            out from. `KEY_OVER_HTTP` is a key sent over `http://`: use `https://`, and rotate the
+            key.
           content:
             application/json:
               schema:
@@ -1036,7 +1038,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/KeyOverHttp'
+          $ref: '#/components/responses/KeyNotAccepted'
         '404':
           $ref: '#/components/responses/UnknownDataset'
         '503':
@@ -1100,8 +1102,10 @@ paths:
         '403':
           description: >-
             Your organization has no license for this database (`NOT_LICENSED`), or has one that
-            ended or hasn't started (`LICENSE_EXPIRED`). `KEY_OVER_HTTP` is a key sent over
-            `http://`: use `https://`, and rotate the key.
+            ended or hasn't started (`LICENSE_EXPIRED`). `IP_NOT_ALLOWED` is a good key sent from an
+            address its list, or your organization's, leaves out: add the address your server goes
+            out from. `KEY_OVER_HTTP` is a key sent over `http://`: use `https://`, and rotate the
+            key.
           content:
             application/json:
               schema:
@@ -1153,7 +1157,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/KeyOverHttp'
+          $ref: '#/components/responses/KeyNotAccepted'
         '503':
           $ref: '#/components/responses/KeyCheckUnavailable'
       security:
@@ -4090,19 +4094,20 @@ components:
   responses:
     Unauthorized:
       description: >-
-        `UNAUTHORIZED` covers every way a key can fail here: it is missing, wrong, revoked or
-        expired, it lacks the `db.download` permission (Download databases, in the console), or it
-        was sent from an address outside its allowed list. Ask `GET /api/v1/entitlement` with the
-        same key: it names the trouble in words, and when it finds none, the permission is what is
-        missing.
+        The key is missing, wrong, revoked or expired, or it lacks the `db.download` permission
+        (Download databases, in the console): each is `UNAUTHORIZED`. Ask `GET /api/v1/entitlement`
+        with the same key: it names the trouble in words, and when it finds none, the permission is
+        what is missing.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-    KeyOverHttp:
+    KeyNotAccepted:
       description: >-
-        The key was sent over `http://` (`KEY_OVER_HTTP`), which is refused even when the key is
-        good. It has crossed the network in the clear, so rotate it, and use `https://`.
+        The key is good, but the request came from an address its list, or your organization's,
+        leaves out (`IP_NOT_ALLOWED`): add the address your server goes out from. Or the key was
+        sent over `http://` (`KEY_OVER_HTTP`), which is refused whatever the key. It has crossed the
+        network in the clear, so rotate it, and use `https://`.
       content:
         application/json:
           schema:
