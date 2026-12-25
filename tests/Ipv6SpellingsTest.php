@@ -195,7 +195,7 @@ final class Ipv6SpellingsTest extends TestCase
         self::assertSame([['ips' => ['2606:4700:4700::1111%eth0']]], self::bodies($stub));
     }
 
-    public function testAnIpv4AddressAndAStringThatIsNoAddressAreSentAsGiven(): void
+    public function testAnIpv4AddressIsSentAsGivenAndAStringThatIsNoAddressIsNotSent(): void
     {
         $stub = new Stub(Stub::lookups(['8.8.8.8' => Stub::ok(['ip' => '8.8.8.8', 'is_vpn' => false])]));
         $client = new Client(new Options(httpClient: $stub->client, retries: 0));
@@ -206,7 +206,7 @@ final class Ipv6SpellingsTest extends TestCase
         } catch (VPNDetectionException $e) {
             self::assertSame(ErrorKind::BadRequest, $e->kind);
         }
-        self::assertSame(['/8.8.8.8', '/2606:4700:4700::GGGG'], $stub->calls);
+        self::assertSame(['/8.8.8.8'], $stub->calls);
     }
 
     /**

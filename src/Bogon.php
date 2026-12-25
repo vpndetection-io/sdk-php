@@ -42,6 +42,18 @@ final class Bogon
     }
 
     /**
+     * Whether a string reads as an IPv4 or IPv6 address, an IPv6 one with a zone included.
+     * The address is the path of a lookup, so other text would reach whatever call it names:
+     * `myip` answers for the caller's own address.
+     *
+     * @internal What a lookup accepts; not part of the API.
+     */
+    public static function isAddress(string $ip): bool
+    {
+        return filter_var(self::unzoned($ip), FILTER_VALIDATE_IP) !== false;
+    }
+
+    /**
      * The IPv4 address an IPv4-mapped IPv6 address carries, dotted, and any other
      * string as given. A server listening on `::` sees an IPv4 visitor in the
      * mapped form, which read whole is inside `::ffff:0:0/96` and so would be

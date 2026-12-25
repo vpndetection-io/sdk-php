@@ -1332,10 +1332,9 @@ final class MiddlewareTest extends TestCase
     public function testNoAgentIsRememberedForAnythingButAPublicAddress(bool $stored): void
     {
         $bogons = ['10.0.0.1', '127.0.0.1', '::1', 'fd00::7', 'fe80::1%eth0'];
-        $refused = [
-            self::PEER . '%eth0', '2606:4700:4700::1111%eth0', '2606:4700:4700::1111%' . str_repeat('z', 8000),
-            'not an address', str_repeat('a', 8192),
-        ];
+        // A zoned public IPv6 address is sent, and the API refuses it. The rest is no address.
+        $zoned = ['2606:4700:4700::1111%eth0', '2606:4700:4700::1111%' . str_repeat('z', 8000)];
+        $refused = [...$zoned, self::PEER . '%eth0', 'not an address', str_repeat('a', 8192)];
         for ($n = 0; $n < 20; $n++) {
             $refused[] = str_pad("visitor {$n} ", 8192, 'x');
         }
@@ -1367,7 +1366,7 @@ final class MiddlewareTest extends TestCase
             }
 
             self::assertSame([], self::remembered($core, $store));
-            self::assertCount(count($refused), $stub->requests);
+            self::assertCount(count($zoned), $stub->requests);
             foreach ($stub->requests as $request) {
                 self::assertSame('', $request->getUri()->getQuery(), 'no agent was sent');
             }

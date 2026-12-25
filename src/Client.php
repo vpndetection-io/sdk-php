@@ -138,8 +138,9 @@ final class Client
     /**
      * Classify one address.
      *
-     * A bogon is answered locally and never reaches the network. Everything else
-     * is served, then cached for this instance.
+     * A bogon is answered locally and never reaches the network. A string that is no IPv4 or
+     * IPv6 address is a `BadRequest` with no status, and nothing is sent. Everything else is
+     * served, then cached for this instance.
      *
      * A key past its organization's quota gets a `429` without `Retry-After`, which raises
      * `quota_exceeded` and is never retried until the quota resets. An answer whose `capReached`
@@ -397,6 +398,10 @@ final class Client
         $ip = self::wire($ip);
         if (Bogon::isBogon($ip)) {
             return Create::promiseFor(Bogon::result($ip));
+        }
+        if (!Bogon::isAddress($ip)) {
+            // In the API's own words, and without the text, which a visitor may have written.
+            throw new VPNDetectionException(ErrorKind::BadRequest, 'not a valid IP address');
         }
         $agent = CallOptions::userAgent($options);
         $key = self::cacheKey($ip, $agent);
