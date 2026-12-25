@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.4.0 - 2026-12-25
+
+### Features
+
+- Middleware: say when a crawler's agent was kept off the lookup ([`3e8656c`](https://github.com/vpndetection-io/sdk-php/commit/3e8656c4c939310d179f8f0d26c853cde64eb790))
+
+### Fixes
+
+- Refuse a lookup of text that is no IP address, with nothing sent ([`c3a48f5`](https://github.com/vpndetection-io/sdk-php/commit/c3a48f54920d89fcc1a5204a5240f3c8b4c05087))
+- Refuse a lookup answer whose vpn, web or other member is null ([`88360db`](https://github.com/vpndetection-io/sdk-php/commit/88360dbe0f3d5d9393800f900fa0f7da6b0563c3))
+- Count a signal handler's own time in a device sign-in's wait ([`dace59b`](https://github.com/vpndetection-io/sdk-php/commit/dace59b865ac6b55ad0842732ff194353014d738))
+- Keep a signed download link's query out of a failed download's error ([`a154fad`](https://github.com/vpndetection-io/sdk-php/commit/a154fadaaaf72b1fb3209b571f2a8f5ea46a0277))
+- Middleware: recognize seven more crawlers ([`e34b96c`](https://github.com/vpndetection-io/sdk-php/commit/e34b96caaaafc6912c52dd4c592c8e849b6f91c3))
+
 ## 5.3.0 - 2026-12-24
 
 ### Features
