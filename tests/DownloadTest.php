@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace VPNDetection\Tests;
 
+use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Utils;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 use VPNDetection\Client;
 use VPNDetection\ErrorKind;
 use VPNDetection\Options;
@@ -305,6 +312,44 @@ final class DownloadTest extends TestCase
         self::assertCount(2, $this->origin->requestsTo('/blob'), 'the 503 was not retried');
         self::assertSame(self::SMALL, $written);
         self::assertSame('aaa', (string) file_get_contents($path));
+    }
+
+    // Guzzle 7 names the whole URL it could not reach, where Guzzle 8 already cuts the query, so
+    // the handler here writes the message either way. The query is what authorizes the file.
+    public function testAFailedDownloadsErrorNeverHoldsTheSignedLinksQuery(): void
+    {
+        $query = 'X-Amz-Credential=AKIDEXAMPLE&X-Amz-Signature=5ignature';
+        foreach ([
+            "Connection refused for URI https://storage.example.test/blob?{$query}",
+            "cURL error 7: Failed to connect (see https://curl.se/e.html) for https://storage.example.test/blob?{$query}",
+            "Error creating resource: fopen(http://127.0.0.1:1/blob?{$query}): Failed to open stream",
+        ] as $said) {
+            $handler = static function (RequestInterface $request) use ($query, $said): PromiseInterface {
+                if ($request->getUri()->getHost() !== 'storage.example.test') {
+                    $link = "https://storage.example.test/blob?{$query}";
+                    return Create::promiseFor(new Response(302, ['Location' => $link]));
+                }
+                return Create::rejectionFor(new ConnectException($said, $request));
+            };
+            $client = new Client(new Options(
+                httpClient: new GuzzleClient(['handler' => HandlerStack::create($handler)]),
+                retries: 0,
+            ));
+            $destination = sys_get_temp_dir() . '/vpndetection-link-' . bin2hex(random_bytes(6));
+            foreach ([
+                'download' => static fn (): int => $client->database->download('bogon_ip_v1', 'csvgz', $destination),
+                'downloadBytes' => static fn (): string => $client->database->downloadBytes('bogon_ip_v1', 'csvgz'),
+            ] as $call => $run) {
+                try {
+                    $run();
+                    self::fail("{$call} returned");
+                } catch (VPNDetectionException $e) {
+                    self::assertSame(ErrorKind::Network, $e->kind, $call);
+                    self::assertStringNotContainsString('5ignature', (string) $e, "{$call}: {$said}");
+                    self::assertStringContainsString('/blob', $e->getMessage(), $call);
+                }
+            }
+        }
     }
 
     // Guzzle 7 can only bound each gap in the body as well, so it is left to PHP's own idle limit.

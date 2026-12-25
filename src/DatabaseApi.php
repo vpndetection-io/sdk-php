@@ -31,6 +31,9 @@ final class DatabaseApi
     // any size costs in memory.
     private const CHUNK_BYTES = 1024 * 1024;
 
+    /** A URL with a query, its first group all of it but the query. */
+    private const URL_QUERY = '~(https?://[^\s"\'?#]*)\?[^\s"\')]*~i';
+
     public function __construct(
         private readonly WireDatabaseApi $api,
         private readonly Transport $transport,
@@ -182,11 +185,10 @@ final class DatabaseApi
     /**
      * Download one dataset file and hand back its bytes.
      *
-     * **This holds the entire file in memory**, and the catalog spans five orders
-     * of magnitude: `cdn_ip_v1` is 10 KB while `resproxy_ip_90d_v1` is 1.79 GB,
-     * which PHP's `memory_limit` turns into a fatal error rather than mere
-     * pressure. Reach for this at the small end, where the bytes go straight into
-     * a parser; use `download` for anything you have not measured.
+     * **This holds the entire file in memory**, and a database can run past a
+     * gigabyte, which PHP's `memory_limit` turns into a fatal error rather than
+     * mere pressure. Reach for this for a small file that goes straight into a
+     * parser, checking its size with `metadata` first; use `download` otherwise.
      *
      * @param string $format `csvgz` or `mmdb`.
      * @param ?string $build One build of the dataset, as `downloadUrl` takes it.
@@ -209,14 +211,31 @@ final class DatabaseApi
     // credential to a host that has no business holding it.
     private function fetchDatabaseFile(string $id, string $format, ?string $build): ResponseInterface
     {
-        return $this->transport->sendStreaming(
-            new Request(
-                'GET',
-                $this->downloadUrl($id, $format, $build),
-                $this->userAgent === null ? [] : ['User-Agent' => $this->userAgent],
-            ),
-            'object storage refused the download link',
-        );
+        $url = $this->downloadUrl($id, $format, $build);
+        try {
+            return $this->transport->sendStreaming(
+                new Request('GET', $url, $this->userAgent === null ? [] : ['User-Agent' => $this->userAgent]),
+                'object storage refused the download link',
+            );
+        } catch (Throwable $e) {
+            throw self::withoutLinkQuery($e);
+        }
+    }
+
+    // Guzzle 7 puts the whole URL in a transport error's message, and a signed link's query is
+    // what authorizes the file: it is cut from the message, and the cause that holds it dropped.
+    private static function withoutLinkQuery(Throwable $e): Throwable
+    {
+        for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
+            if (preg_match(self::URL_QUERY, $cause->getMessage()) === 1) {
+                return new VPNDetectionException(
+                    $e instanceof VPNDetectionException ? $e->kind : ErrorKind::ServerError,
+                    (string) preg_replace(self::URL_QUERY, '$1', $e->getMessage()),
+                    $e instanceof VPNDetectionException ? $e->status : null,
+                );
+            }
+        }
+        return $e;
     }
 
     /** @param resource $handle */
