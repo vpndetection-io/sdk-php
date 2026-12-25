@@ -522,6 +522,37 @@ final class OauthTest extends TestCase
         self::assertOutcome($outcome, ['type' => 'expiredToken', 'status' => null], 'expires_in 2');
     }
 
+    // No corpus case: a caller's signal handler runs inside the wait, so the time it takes is part
+    // of the wait and is not added to it.
+    public function testASignalHandlersOwnTimeIsNotAddedToAPollsWait(): void
+    {
+        if (!function_exists('pcntl_alarm')) {
+            self::markTestSkipped('needs ext-pcntl to raise a signal');
+        }
+        $stub = new OauthStub([['status' => 400, 'body' => ['error' => 'authorization_pending']]]);
+        $device = new DeviceAuthorization('mo_dc_x', 'BCDF-GHJK', 'https://app.example.test/device', 3, 3);
+        $async = pcntl_async_signals(true);
+        pcntl_signal(SIGALRM, static function (): void {
+            usleep(1_500_000);
+        });
+        $started = microtime(true);
+        try {
+            pcntl_alarm(1);
+            $outcome = self::settle(static fn (): mixed
+                => self::client($stub)->oauth->pollDeviceToken('vpndetection-cli', $device));
+        } finally {
+            pcntl_alarm(0);
+            pcntl_signal(SIGALRM, SIG_DFL);
+            pcntl_async_signals($async);
+        }
+        $waited = microtime(true) - $started;
+
+        self::assertGreaterThan(2.9, $waited, 'the code was called expired with time left');
+        self::assertLessThan(4.0, $waited, 'the handler\'s own time was added to the wait');
+        self::assertCount(0, $stub->requests);
+        self::assertOutcome($outcome, ['type' => 'expiredToken', 'status' => null], 'expires_in 3');
+    }
+
     public function testEveryOauthCallTakesAPerCallTimeoutBelowTheClients(): void
     {
         foreach (self::timedCalls() as $name => $call) {
