@@ -143,7 +143,8 @@ final class Core
      *
      * @param ?string $userAgent The request's own `User-Agent` header, sent with the
      *     lookup when `allowBots` is on, it names a crawler and the client address is
-     *     public; any other, null or empty sends none. Only its first 1,024 bytes are read.
+     *     public; any other, null or empty sends none. Only its first 1,024 bytes are sent.
+     *     Where a crawler's agent is kept off the lookup, `Lookup::$agentWithheld` says so.
      */
     public function evaluate(mixed $request, ?string $userAgent = null): ?Lookup
     {
@@ -178,17 +179,25 @@ final class Core
         }
 
         $claim = $this->options->allowBots ? $this->claim($ip, $userAgent) : null;
+        // A crawler's agent this lookup goes without: past the bound, or cut before the name.
+        $withheld = $claim === '' || ($this->options->allowBots
+            && self::nameCutOff($userAgent) && self::publicAddress($ip) !== null);
         $agent = $claim ?? '';
         try {
             $result = $this->client->lookup($ip, $agent === '' ? [] : ['userAgent' => $agent]);
         } catch (VPNDetectionException $error) {
             $this->reportFailure($error);
-            return new Lookup(blocked: $this->options->failClosed, ip: $ip, error: $error);
+            return new Lookup(
+                blocked: $this->options->failClosed,
+                ip: $ip,
+                error: $error,
+                agentWithheld: $withheld,
+            );
         }
         if ($agent !== '' && $result->userAgent === null) {
             $this->reportUnjudged();
         }
-        return $this->decide($ip, $result, $claim);
+        return $this->decide($ip, $result, $claim, $withheld);
     }
 
     /**
@@ -210,12 +219,13 @@ final class Core
      * @param ?string $claim What the request's agent came to: null when it names no crawler
      *     or its address is not public, '' when its address is past the bound, else the agent
      *     the lookup sent.
+     * @param bool $withheld Whether a crawler's agent was kept off the lookup.
      */
-    private function decide(string $ip, Result $result, ?string $claim): Lookup
+    private function decide(string $ip, Result $result, ?string $claim, bool $withheld): Lookup
     {
         $condition = $this->options->blockCondition;
         if ($condition === null) {
-            return new Lookup(blocked: false, ip: $ip, result: $result);
+            return new Lookup(blocked: false, ip: $ip, result: $result, agentWithheld: $withheld);
         }
         // A request that sent no agent has no verdict to lack, whatever the plan serves.
         $this->reportMissing($condition, $result, $this->options->allowBots && ($claim ?? '') === '');
@@ -228,6 +238,7 @@ final class Core
             blocked: !$verified && Condition::matches($condition, $result),
             ip: $ip,
             result: $result,
+            agentWithheld: $withheld,
         );
     }
 
@@ -245,8 +256,8 @@ final class Core
         // Only a public address is judged, so only one is remembered, under its canonical text:
         // a bogon is answered here, and a zoned address or other text is refused. A visitor
         // writing a new one a request would otherwise make a new record each time.
-        $ip = self::canonical($ip);
-        if (filter_var($ip, FILTER_VALIDATE_IP) === false || Bogon::isBogon($ip)) {
+        $ip = self::publicAddress($ip);
+        if ($ip === null) {
             return null;
         }
         $store = $this->client->cacheStore();
@@ -278,6 +289,20 @@ final class Core
         }
         $this->remember($ip, $expires, $known);
         return $claim;
+    }
+
+    /** A public address's canonical text, or null: only a public address is ever judged. */
+    private static function publicAddress(string $ip): ?string
+    {
+        $ip = self::canonical($ip);
+        return filter_var($ip, FILTER_VALIDATE_IP) === false || Bogon::isBogon($ip) ? null : $ip;
+    }
+
+    /** Whether the cut took the crawler's name out of an agent, which then goes unsent. */
+    private static function nameCutOff(?string $agent): bool
+    {
+        return $agent !== null && strlen($agent) > self::AGENT_BYTES
+            && !self::namesCrawler(self::head($agent)) && self::namesCrawler($agent);
     }
 
     /**

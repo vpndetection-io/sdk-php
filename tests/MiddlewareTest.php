@@ -1421,6 +1421,80 @@ final class MiddlewareTest extends TestCase
         );
     }
 
+    // An answer to a lookup sent without the agent has no `userAgent`, just as on a plan that does
+    // not include the verdict, so the lookup has to say which it was.
+    #[DataProvider('recordHomes')]
+    public function testAnAgentPastTheBoundIsSaidToBeWithheld(bool $stored): void
+    {
+        $store = $stored ? new ArrayStore() : null;
+        $agents = [];
+        $core = self::core(new MwOptions(client: self::botsAddress($agents, store: $store), allowBots: true));
+        $said = [];
+        for ($n = 1; $n <= 5; $n++) {
+            $said[] = $core->evaluate(new Req(ip: self::PEER), self::crawler($n))?->agentWithheld;
+        }
+
+        self::assertSame([false, false, false, false, true], $said);
+        self::assertNull($agents[array_key_last($agents)]);
+        self::assertFalse($core->evaluate(new Req(ip: self::PEER), self::crawler(1))?->agentWithheld, 'a known agent is sent');
+    }
+
+    public function testANameCutOffTheAgentIsSaidToBeWithheld(): void
+    {
+        $agents = [];
+        $core = self::core(new MwOptions(
+            client: self::botsAddress($agents),
+            blockCondition: ['isBot' => true],
+            allowBots: true,
+            onMissingField: 'ignore',
+        ));
+
+        $cut = $core->evaluate(new Req(ip: self::PEER), str_repeat('a', 1100) . ' Googlebot/2.1');
+        self::assertTrue($cut?->agentWithheld);
+        self::assertTrue($cut->blocked, 'no verdict came back, so nothing lets it through');
+        self::assertSame([null], $agents);
+
+        $kept = $core->evaluate(new Req(ip: self::PEER), 'Googlebot/2.1 ' . str_repeat('a', 1100));
+        self::assertFalse($kept?->agentWithheld, 'cut, but its name is sent');
+        self::assertSame(1024, strlen((string) $agents[1]));
+    }
+
+    public function testAFailedLookupStillSaysItsAgentWasWithheld(): void
+    {
+        $stub = new Stub(Stub::lookups([self::PUBLIC_IP => ['status' => 500, 'body' => ['rc' => 'ERROR']]]));
+        $core = self::core(new MwOptions(
+            client: self::client($stub),
+            allowBots: true,
+            onWarn: static function (string $m): void {
+            },
+        ));
+
+        $lookup = $core->evaluate(new Req(), str_repeat('a', 1100) . ' Googlebot/2.1');
+
+        self::assertNotNull($lookup?->error);
+        self::assertTrue($lookup->agentWithheld);
+    }
+
+    public function testNothingIsSaidToBeWithheldWhereThereWasNothingToSend(): void
+    {
+        $agents = [];
+        $on = self::core(new MwOptions(client: self::botsAddress($agents), allowBots: true));
+        $off = self::core(new MwOptions(client: self::botsAddress($agents)));
+        $cut = str_repeat('a', 1100) . ' Googlebot/2.1';
+
+        foreach ([
+            'a browser' => [$on, self::PEER, self::CHROME],
+            'a long browser agent' => [$on, self::PEER, self::CHROME . str_repeat('a', 1100)],
+            'no agent' => [$on, self::PEER, null],
+            'a private address' => [$on, '10.0.0.1', $cut],
+            'a private address, a short agent' => [$on, '10.0.0.1', self::crawler(1)],
+            'allowBots off' => [$off, self::PEER, $cut],
+            'allowBots off, a short agent' => [$off, self::PEER, self::crawler(1)],
+        ] as $why => [$core, $ip, $agent]) {
+            self::assertFalse($core->evaluate(new Req(ip: $ip), $agent)?->agentWithheld, $why);
+        }
+    }
+
     public function testPastTheBoundAnAddressItsOperatorVouchesForStillPasses(): void
     {
         $agents = [];
