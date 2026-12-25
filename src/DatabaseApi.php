@@ -31,8 +31,11 @@ final class DatabaseApi
     // any size costs in memory.
     private const CHUNK_BYTES = 1024 * 1024;
 
-    /** A URL with a query, its first group all of it but the query. */
-    private const URL_QUERY = '~(https?://[^\s"\'?#]*)\?[^\s"\')]*~i';
+    /**
+     * A URL with a query, its first group all of it but the query, which runs to a space or a quote:
+     * a `'` or a `)` may be part of it, bar the `): ` that closes PHP's `fopen(...)`.
+     */
+    private const URL_QUERY = '~(https?://[^\s"?#]*)\?(?:(?!\):\s)[^\s"])*~i';
 
     public function __construct(
         private readonly WireDatabaseApi $api,
@@ -224,7 +227,8 @@ final class DatabaseApi
 
     // Guzzle 7 puts the whole URL in a transport error's message, and a signed link's query is
     // what authorizes the file: it is cut from the message, and the cause that holds it dropped.
-    private static function withoutLinkQuery(Throwable $e): Throwable
+    // Sensitive, so a trace that records arguments does not hand the original back.
+    private static function withoutLinkQuery(#[\SensitiveParameter] Throwable $e): Throwable
     {
         for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
             if (preg_match(self::URL_QUERY, $cause->getMessage()) === 1) {

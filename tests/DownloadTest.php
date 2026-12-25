@@ -318,7 +318,9 @@ final class DownloadTest extends TestCase
     // the handler here writes the message either way. The query is what authorizes the file.
     public function testAFailedDownloadsErrorNeverHoldsTheSignedLinksQuery(): void
     {
-        $query = 'X-Amz-Credential=AKIDEXAMPLE&X-Amz-Signature=5ignature';
+        $recorded = ini_set('zend.exception_ignore_args', '0');
+        // PSR-7 leaves `'` and `)` as they are in a query, so the cut must not stop at one.
+        $query = "disposition=attachment;filename=o'a(1).gz&X-Amz-Signature=5ignature";
         foreach ([
             "Connection refused for URI https://storage.example.test/blob?{$query}",
             "cURL error 7: Failed to connect (see https://curl.se/e.html) for https://storage.example.test/blob?{$query}",
@@ -347,9 +349,20 @@ final class DownloadTest extends TestCase
                     self::assertSame(ErrorKind::Network, $e->kind, $call);
                     self::assertStringNotContainsString('5ignature', (string) $e, "{$call}: {$said}");
                     self::assertStringContainsString('/blob', $e->getMessage(), $call);
+                    self::assertStringNotContainsString('.gz', $e->getMessage(), "{$call}: {$said}");
+                    foreach ($e->getTrace() as $frame) {
+                        foreach ($frame['args'] ?? [] as $arg) {
+                            self::assertNotInstanceOf(ConnectException::class, $arg, $call);
+                            self::assertFalse(
+                                $arg instanceof VPNDetectionException && str_contains((string) $arg, '5ignature'),
+                                "{$call}: a trace argument holds the link",
+                            );
+                        }
+                    }
                 }
             }
         }
+        ini_set('zend.exception_ignore_args', (string) $recorded);
     }
 
     // Guzzle 7 can only bound each gap in the body as well, so it is left to PHP's own idle limit.
