@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.4.1 - 2026-12-26
+
+### Fixes
+
+- Refuse an answer that leaves out a required member that may be null ([`c00b6c6`](https://github.com/vpndetection-io/sdk-php/commit/c00b6c6065a240e1676cafee0a44c7e80966213e))
+- Middleware: recognize 8 more crawlers ([`2c371b1`](https://github.com/vpndetection-io/sdk-php/commit/2c371b1b632df26e96c693756ab137d5654c6b9d))
+
 ## 5.4.0 - 2026-12-25
 
 ### Features
