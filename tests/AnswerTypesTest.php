@@ -213,6 +213,25 @@ final class AnswerTypesTest extends TestCase
                 '/api/v1/database/metadata', array_replace(self::METADATA, ['updated' => "2026-09-02\n"]), $metadata,
             ],
             'entitlement: org_id absent' => ['/api/v1/entitlement', array_diff_key(self::ENTITLEMENT, ['org_id' => 1]), $entitlement],
+            // Required, and nullable: left out is not the same as null.
+            'entitlement: a key without expires' => ['/api/v1/entitlement', array_replace(self::ENTITLEMENT, [
+                'apikey' => array_diff_key(self::ENTITLEMENT['apikey'], ['expires' => 1]),
+            ]), $entitlement],
+            'entitlement: usage without hard_limit' => ['/api/v1/entitlement', array_replace(self::ENTITLEMENT, [
+                'usage' => array_diff_key(self::ENTITLEMENT['usage'], ['hard_limit' => 1]),
+            ]), $entitlement],
+            'list: a database without license_type' => [
+                '/api/v1/database/list', $databases(array_diff_key(self::DATABASE, ['license_type' => 1])), $list,
+            ],
+            'list: a database without expires' => [
+                '/api/v1/database/list', $databases(array_diff_key(self::DATABASE, ['expires' => 1])), $list,
+            ],
+            'list: a format without bytes' => ['/api/v1/database/list', $databases(array_replace(self::DATABASE, ['versions' => [
+                ['id' => 'v', 'version' => 1, 'formats' => [['format' => 'mmdb']]],
+            ]])), $list],
+            'downloads: a row without apikey_id' => [
+                '/api/v1/database/downloads', ['downloads' => [array_diff_key(self::DOWNLOAD, ['apikey_id' => 1])]], $downloads,
+            ],
         ];
     }
 

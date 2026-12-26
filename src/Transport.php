@@ -195,7 +195,7 @@ final class Transport
     {
         $wrong = self::nonconforming($decoded, $class, '', null, $stored);
         if ($wrong !== null) {
-            throw Errors::malformed(sprintf('the API answered %s of the wrong type', $wrong), $status);
+            throw Errors::malformed(sprintf('the API answered %s', $wrong), $status);
         }
         $model = ObjectSerializer::deserialize($decoded, $class);
         if (!$model instanceof $class) {
@@ -209,12 +209,13 @@ final class Transport
     }
 
     /**
-     * Where a decoded answer is not of the type its generated model gives it, by
-     * the member's path, or null when it is. The generated deserializer casts a
+     * Where a decoded answer is not what its generated model allows, by the
+     * member's path, or null when it is: a value of another type, or a required
+     * member that may be null left out. The generated deserializer casts a
      * scalar with settype(), so through 4.10.0 `"is_vpn": "false"` came back as
      * true, a version of "x" as 0 and an `ip` of 1 as "1": every member is
-     * checked first, at every depth. A null or absent member is left to unmet(),
-     * but no list entry or map value the spec describes may be null. A date must
+     * checked first, at every depth. Any other null or absent member is left to
+     * unmet(), but no list entry or map value the spec describes may be null. A date must
      * be one in the form its `$format` names, on a day that exists: through
      * 4.10.0 `last_seen: "x"` came back as the time of the call, and 30 February
      * as 2 March.
@@ -229,14 +230,14 @@ final class Transport
         if ($value === null) {
             return null;
         }
-        $here = $at === '' ? 'the answer' : $at;
+        $mistyped = ($at === '' ? 'the answer' : $at) . ' of the wrong type';
         if (str_ends_with($type, '[]')) {
             if (!is_array($value) || !array_is_list($value)) {
-                return $here;
+                return $mistyped;
             }
             foreach ($value as $i => $item) {
                 $wrong = $item === null
-                    ? "{$at}[{$i}]"
+                    ? "{$at}[{$i}] of the wrong type"
                     : self::nonconforming($item, substr($type, 0, -2), "{$at}[{$i}]", null, $stored);
                 if ($wrong !== null) {
                     return $wrong;
@@ -249,11 +250,11 @@ final class Transport
         $object = $value instanceof \stdClass || ($stored && $value === []);
         if (preg_match('/^array<string,(.+)>$/', $type, $m) === 1) {
             if (!$object) {
-                return $here;
+                return $mistyped;
             }
             foreach ((array) $value as $key => $item) {
                 $wrong = $item === null
-                    ? "{$at}.{$key}"
+                    ? "{$at}.{$key} of the wrong type"
                     : self::nonconforming($item, $m[1], "{$at}.{$key}", null, $stored);
                 if ($wrong !== null) {
                     return $wrong;
@@ -272,21 +273,28 @@ final class Transport
             default => null,
         };
         if ($scalar !== null) {
-            return $scalar ? null : $here;
+            return $scalar ? null : $mistyped;
         }
         if (is_subclass_of($type, \BackedEnum::class)) {
-            return is_string($value) ? null : $here;
+            return is_string($value) ? null : $mistyped;
         }
         if (is_subclass_of($type, ModelInterface::class)) {
             if (!$object) {
-                return $here;
+                return $mistyped;
             }
             $wire = $type::attributeMap();
             $formats = $type::openAPIFormats();
             $members = (array) $value;
+            // What a model with nothing set says "is required" may be null and must still be sent.
+            // The model read from the answer can't be asked, since the deserializer has set an
+            // absent one to null: through 5.4.0 a key without `expires` read as never expiring.
+            $lacks = implode("\n", (new $type())->listInvalidProperties());
             foreach ($type::openAPITypes() as $property => $memberType) {
                 $name = $wire[$property];
                 $path = $at === '' ? $name : "{$at}.{$name}";
+                if (!array_key_exists($name, $members) && str_contains($lacks, "'{$property}' is required")) {
+                    return "no {$path}";
+                }
                 $wrong = self::nonconforming(
                     $members[$name] ?? null, $memberType, $path, $formats[$property] ?? null, $stored,
                 );
