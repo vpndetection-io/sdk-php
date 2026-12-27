@@ -201,7 +201,7 @@ final class Transport
         if (!$model instanceof $class) {
             throw Errors::malformed(sprintf('expected %s', $class), $status);
         }
-        $unmet = self::unmet($model, $class, '') ?? self::nullLookupMember($decoded, $class);
+        $unmet = self::unmet($model, $class, '');
         if ($unmet !== null) {
             throw Errors::malformed(sprintf('the API answered %s', $unmet), $status);
         }
@@ -210,12 +210,12 @@ final class Transport
 
     /**
      * Where a decoded answer is not what its generated model allows, by the
-     * member's path, or null when it is: a value of another type, or a required
-     * member that may be null left out. The generated deserializer casts a
+     * member's path, or null when it is: a value of another type, a null where the
+     * spec allows none, or a required member that may be null left out. The generated deserializer casts a
      * scalar with settype(), so through 4.10.0 `"is_vpn": "false"` came back as
      * true, a version of "x" as 0 and an `ip` of 1 as "1": every member is
-     * checked first, at every depth. Any other null or absent member is left to
-     * unmet(), but no list entry or map value the spec describes may be null. A date must
+     * checked first, at every depth. An absent member is otherwise left to
+     * unmet(), and no list entry or map value the spec describes may be null. A date must
      * be one in the form its `$format` names, on a day that exists: through
      * 4.10.0 `last_seen: "x"` came back as the time of the call, and 30 February
      * as 2 March.
@@ -295,6 +295,11 @@ final class Transport
                 if (!array_key_exists($name, $members) && str_contains($lacks, "'{$property}' is required")) {
                     return "no {$path}";
                 }
+                // The deserializer reads a null member as absent, so a null `vpn` or
+                // `vpn.provider` would be an answer with the member left out.
+                if (array_key_exists($name, $members) && $members[$name] === null && !$type::isNullable($property)) {
+                    return "{$path} as null";
+                }
                 $wrong = self::nonconforming(
                     $members[$name] ?? null, $memberType, $path, $formats[$property] ?? null, $stored,
                 );
@@ -362,29 +367,6 @@ final class Transport
             if ($wrong !== null) {
                 return $wrong;
             }
-        }
-        return null;
-    }
-
-    /**
-     * A member of a lookup answer served as null, as an unmet requirement: the generated model
-     * reads it as absent, so a null `vpn` or `web` would be an answer with the member left out.
-     * The spec types none of them nullable, nor `asn.type`, which is checked here too.
-     */
-    private static function nullLookupMember(mixed $decoded, string $class): ?string
-    {
-        if ($class !== LookupResponse::class || !$decoded instanceof \stdClass) {
-            return null;
-        }
-        foreach (LookupResponse::attributeMap() as $property => $name) {
-            if (property_exists($decoded, $name) && $decoded->{$name} === null
-                && !LookupResponse::isNullable($property)) {
-                return sprintf("an answer that breaks the spec ('%s' can't be null)", $name);
-            }
-        }
-        $asn = $decoded->asn ?? null;
-        if ($asn instanceof \stdClass && property_exists($asn, HeldMembers::ASN) && $asn->{HeldMembers::ASN} === null) {
-            return sprintf("asn that breaks the spec ('%s' can't be null)", HeldMembers::ASN);
         }
         return null;
     }
