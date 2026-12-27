@@ -1111,6 +1111,24 @@ final class ClientTest extends TestCase
         self::assertSame([], $stub->calls);
     }
 
+    public function testAByteThatIsNotUtf8CostsABatchNoOtherAddress(): void
+    {
+        $stub = self::addressStub();
+        $client = new Client(new Options(retries: 0, httpClient: $stub->client));
+
+        $got = $client->lookupBatch(
+            ['9.9.9.1', '9.9.9.2', "9.9.9.\xff"],
+            ['userAgents' => ['9.9.9.1' => "Googlebot \xff"]],
+        );
+
+        self::assertSame('9.9.9.1', $got['9.9.9.1']->ip);
+        self::assertSame('9.9.9.2', $got['9.9.9.2']->ip);
+        self::assertSame(ErrorKind::BadRequest, $got["9.9.9.\xff"]->kind);
+        $sent = json_decode((string) $stub->requests[0]->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['9.9.9.1', '9.9.9.2'], $sent['ips']);
+        self::assertSame(['9.9.9.1' => "Googlebot \u{FFFD}"], $sent['user_agents']);
+    }
+
     private static function addressStub(): Stub
     {
         $routes = [];

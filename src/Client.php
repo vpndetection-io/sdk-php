@@ -41,6 +41,9 @@ final class Client
 {
     public const DEFAULT_BASE_URL = 'https://api.vpndetection.io';
 
+    /** In the API's own words, and without the text, which a visitor may have written. */
+    private const NOT_AN_ADDRESS = 'not a valid IP address';
+
     /** The most addresses POST /batch takes in one call; a larger batch is sent in chunks of this size. */
     private const BATCH_MAX = 1000;
 
@@ -289,6 +292,11 @@ final class Client
                 $answers[$key] = Bogon::result($wire);
                 continue;
             }
+            // Text that is not UTF-8 cannot go in a JSON body, and lost every address of the batch.
+            if (preg_match('//u', $wire) !== 1) {
+                $answers[$key] = new VPNDetectionException(ErrorKind::BadRequest, self::NOT_AN_ADDRESS);
+                continue;
+            }
             $routable[(string) $key] = [$wire, $agent];
         }
         // One read for the whole batch, which a store across the network needs.
@@ -359,7 +367,8 @@ final class Client
         $body = ['ips' => $ips];
         foreach ($chunk as [$ip, $agent]) {
             if ($agent !== '') {
-                $body['user_agents'][$ip] = $agent;
+                // A visitor's agent may not be UTF-8: its bad bytes are replaced rather than losing the batch.
+                $body['user_agents'][$ip] = json_decode((string) json_encode($agent, JSON_INVALID_UTF8_SUBSTITUTE));
             }
         }
         $request = $this->lookupApi->lookupBatchRequest(new BatchLookupRequest($body));
@@ -400,8 +409,7 @@ final class Client
             return Create::promiseFor(Bogon::result($ip));
         }
         if (!Bogon::isAddress($ip)) {
-            // In the API's own words, and without the text, which a visitor may have written.
-            throw new VPNDetectionException(ErrorKind::BadRequest, 'not a valid IP address');
+            throw new VPNDetectionException(ErrorKind::BadRequest, self::NOT_AN_ADDRESS);
         }
         $agent = CallOptions::userAgent($options);
         $key = self::cacheKey($ip, $agent);
