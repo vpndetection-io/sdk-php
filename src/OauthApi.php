@@ -384,7 +384,15 @@ final class OauthApi
     {
         CallOptions::assert($options, ['timeout']);
         $form = ['token' => $token, 'client_id' => $clientId];
-        $this->send($this->form('/oauth/revoke', $form), null, $options);
+        // A redirect is not followed, so only a 2xx says the token is gone: a 301 to https read as done.
+        $this->send($this->form('/oauth/revoke', $form), null, $options, static function (
+            ResponseInterface $response,
+        ): ResponseInterface {
+            if ($response->getStatusCode() >= 300) {
+                throw Errors::malformed('expected a 2xx status', $response->getStatusCode());
+            }
+            return $response;
+        });
     }
 
     /**

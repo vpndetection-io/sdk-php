@@ -7,6 +7,7 @@ namespace VPNDetection\Tests;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Throwable;
+use VPNDetection\ErrorKind;
 use VPNDetection\Client;
 use VPNDetection\DeviceAuthorization;
 use VPNDetection\OauthAccessDeniedException;
@@ -736,5 +737,23 @@ final class OauthTest extends TestCase
     {
         ksort($fields);
         return $fields;
+    }
+
+    public function testARevocationAnsweredByARedirectIsNotDone(): void
+    {
+        foreach ([301, 302, 304] as $status) {
+            $stub = new OauthStub([['status' => $status, 'body' => '']]);
+            $client = new Client(new Options(retries: 0, httpClient: $stub->client));
+            try {
+                $client->oauth->revoke('cid', 'mo_rt_x');
+                self::fail("a {$status} signed out");
+            } catch (VPNDetectionException $e) {
+                self::assertSame(ErrorKind::ServerError, $e->kind);
+                self::assertSame($status, $e->status);
+            }
+        }
+        $stub = new OauthStub([['status' => 204, 'body' => '']]);
+        (new Client(new Options(retries: 0, httpClient: $stub->client)))->oauth->revoke('cid', 'mo_rt_x');
+        self::assertCount(1, $stub->requests);
     }
 }
