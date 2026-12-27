@@ -397,8 +397,8 @@ final class Core
 
     // A site that fails open hears of a failed lookup nowhere else. A spent quota and a refused key
     // are errors, a failure that passes by itself is a warning, and a `bad_request` is said nowhere,
-    // since a visitor can cause one, bar a `404`: the base URL names no lookup API. None carries a word of the answer or of the request, bar the
-    // spent quota's, which gives the API's own.
+    // since a visitor can cause one, bar a `404`: the base URL names no lookup API. None carries a
+    // word of the answer or of the request, bar the spent quota's, which gives the API's own.
     private function reportFailure(VPNDetectionException $error, string $ip): void
     {
         $kind = $error->kind->value;

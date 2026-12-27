@@ -103,7 +103,7 @@ final class Client
         };
         $this->concurrency = $options->concurrency;
         $this->database = new DatabaseApi(new WireDatabaseApi($http, $config), $this->transport, self::userAgent());
-        $this->oauth = new OauthApi($this->transport, $baseUrl, self::userAgent());
+        $this->oauth = new OauthApi($this->transport, $baseUrl, self::userAgent(), unusable: !$usable);
     }
 
     private static function parses(#[\SensitiveParameter] string $baseUrl): bool

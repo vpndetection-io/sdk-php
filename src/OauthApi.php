@@ -89,6 +89,8 @@ final class OauthApi
         private readonly Transport $transport,
         #[\SensitiveParameter] string $baseUrl,
         private readonly string $userAgent,
+        /** Whether the client's base URL is no URL, so `$baseUrl` only stands in for it. */
+        private readonly bool $unusable = false,
     ) {
         $this->baseUrl = new \SensitiveParameterValue($baseUrl);
         $this->now = static fn (): float => hrtime(true) / 1e9;
@@ -248,7 +250,8 @@ final class OauthApi
      * with a `code` for `exchangeAuthorizationCode` (and `state`, when one was
      * given), or with an `error`.
      *
-     * A user and password in the client's base URL are left out of it.
+     * A user and password in the client's base URL are left out of it, and a base URL that is no
+     * URL is refused.
      *
      * Every value is percent-encoded over UTF-8 with only A-Z a-z 0-9 - . _ ~
      * left literal, so a space is %20 and never +. An option given empty is left
@@ -265,6 +268,9 @@ final class OauthApi
         array $options = [],
     ): string {
         CallOptions::assert($options, ['scope', 'state', 'resource']);
+        if ($this->unusable) {
+            throw new InvalidArgumentException('the base URL is not a valid URL');
+        }
         $params = [
             'response_type' => 'code',
             'client_id' => $clientId,

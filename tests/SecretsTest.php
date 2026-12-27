@@ -166,7 +166,35 @@ final class SecretsTest extends TestCase
                 self::assertSame('the base URL is not a valid URL', $e->getMessage(), $baseUrl);
                 self::assertHidden($baseUrl, self::dumps($e) + ['(string)' => (string) $e]);
             }
+            try {
+                $client->oauth->authorizationUrl('cid', 'https://app.example.test/cb', 'challenge');
+                self::fail("{$baseUrl} made a sign-in link");
+            } catch (\InvalidArgumentException $e) {
+                self::assertSame('the base URL is not a valid URL', $e->getMessage());
+            }
             self::assertSame([], $stub->calls, $baseUrl);
+        }
+    }
+
+    public function testAConnectionFailuresCauseKeepsItsClassAndCurlsErrorNumber(): void
+    {
+        // Guzzle 8 names a timed-out connect by class, and Guzzle 7 by curl's error number.
+        $class = class_exists(\GuzzleHttp\Exception\ConnectTimeoutException::class)
+            ? \GuzzleHttp\Exception\ConnectTimeoutException::class
+            : ConnectException::class;
+        $handler = static fn (RequestInterface $request): PromiseInterface => Create::rejectionFor(
+            new $class('cURL error 28: timed out', $request, null, ['errno' => 28, 'url' => 's1gnature']),
+        );
+        $client = new Client(new Options(
+            retries: 0,
+            httpClient: new GuzzleClient(['handler' => HandlerStack::create($handler)]),
+        ));
+
+        $cause = self::failure(static fn () => $client->lookup('9.9.9.9'))->getPrevious();
+
+        self::assertSame($class, $cause::class);
+        if (method_exists($cause, 'getHandlerContext')) {
+            self::assertSame(['errno' => 28], $cause->getHandlerContext());
         }
     }
 
