@@ -88,8 +88,9 @@ final class Options
         public readonly bool $allowBots = false,
         /**
          * Where error-level messages go: a spent quota, a `429` the client raises as `quota_exceeded`
-         * (as it does a lookup whose answer carries `capReached` true, none does today), and a key the
-         * API refuses (`unauthorized`, `forbidden`). Each of the two at most once a minute across
+         * (as it does a lookup whose answer carries `capReached` true, none does today), a key the
+         * API refuses (`unauthorized`, `forbidden`) and a base URL that answers `404`. The quota at
+         * most once a minute, and so the other two between them, across
          * requests where the client has a PSR-16 store (`cacheStore`), and per `Core` otherwise, which
          * is per request under PHP-FPM. Defaults to `error_log`, prefixed `error`; an adapter points it
          * at its framework's logger.

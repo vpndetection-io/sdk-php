@@ -1622,11 +1622,17 @@ final class MiddlewareTest extends TestCase
     private static function failureLine(string $kind, bool $failClosed): string
     {
         $outcome = $failClosed ? 'refused' : 'let through';
-        return $kind === 'unauthorized' || $kind === 'forbidden'
-            ? "a lookup raised {$kind}: the API refused this API key, so requests are not being checked. "
-                . "This one was {$outcome}, with nothing attached. Set a key that works (logged at most once a minute)."
-            : "a lookup raised {$kind}, so this request was {$outcome} without being checked "
-                . '(logged at most once a minute).';
+        return match ($kind) {
+            'unauthorized', 'forbidden' => "a lookup raised {$kind}: the API refused this API key, so requests "
+                . "are not being checked. This one was {$outcome}, with nothing attached. Set a key that works "
+                . '(logged at most once a minute).',
+            // The corpus's one `bad_request` that is said: a 404.
+            'bad_request' => "a lookup raised {$kind}: the base URL answered 404, which the API never does for "
+                . "an address, so requests are not being checked. This one was {$outcome}, with nothing attached. "
+                . 'Check the base URL (logged at most once a minute).',
+            default => "a lookup raised {$kind}, so this request was {$outcome} without being checked "
+                . '(logged at most once a minute).',
+        };
     }
 
     /**
@@ -1715,6 +1721,63 @@ final class MiddlewareTest extends TestCase
         self::assertStringContainsString('unauthorized', $errors[0]);
         self::assertStringContainsString('quota_exceeded', $errors[1]);
         self::assertSame([self::failureLine('server_error', false)], $warnings);
+    }
+
+    public function testA404IsSaidWithoutTheBaseUrlAndOnTheRefusedKeysClockAndNoOtherBadRequestIs(): void
+    {
+        $errors = $warnings = [];
+        $stub = new Stub(Stub::lookups([self::PUBLIC_IP => [
+            ['status' => 400, 'body' => ['error' => 'no']],
+            ['status' => 405, 'body' => ['error' => 'no']],
+            ['status' => 414, 'body' => ['error' => 'no']],
+            ['status' => 404, 'body' => ['error' => 'served-text']],
+            ['status' => 401, 'body' => ['error' => 'unknown API key']],
+        ]]));
+        $core = self::core(new MwOptions(
+            client: new Client(new Options(
+                baseUrl: 'https://someone:hunter2@gateway.example.test',
+                cache: false,
+                retries: 0,
+                httpClient: $stub->client,
+            )),
+            onWarn: static function (string $m) use (&$warnings): void {
+                $warnings[] = $m;
+            },
+            onError: static function (string $m) use (&$errors): void {
+                $errors[] = $m;
+            },
+        ));
+
+        foreach ([400, 405, 414] as $status) {
+            self::assertSame($status, $core->evaluate(new Req())?->error?->status);
+        }
+        self::assertSame([], [...$errors, ...$warnings]);
+        // The refused key that follows is inside the same minute, so it adds no line.
+        $core->evaluate(new Req());
+        $core->evaluate(new Req());
+
+        self::assertCount(1, $errors);
+        self::assertStringContainsString('404', $errors[0]);
+        self::assertSame([], $warnings);
+        foreach (['hunter2', 'gateway.example.test', 'served-text', self::PUBLIC_IP] as $text) {
+            self::assertStringNotContainsString($text, $errors[0]);
+        }
+    }
+
+    public function testA404ForAZonedAddressIsNotSaidSinceAVisitorWritesTheZone(): void
+    {
+        $said = [];
+        $zoned = '2606:4700:4700::1111%x/../y';
+        $stub = new Stub(Stub::lookups([$zoned => ['status' => 404, 'body' => ['error' => 'no']]]));
+        $core = self::core(new MwOptions(
+            client: self::client($stub),
+            onError: static function (string $m) use (&$said): void {
+                $said[] = $m;
+            },
+        ));
+
+        self::assertSame(404, $core->evaluate(new Req(ip: $zoned))?->error?->status);
+        self::assertSame([], $said);
     }
 
     public function testAnUnreachableApiIsAWarningOnceAMinute(): void

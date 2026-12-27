@@ -136,7 +136,8 @@ final class Core
      * carrying `capReached`, none does today, as the error's `result`) and a key the API refuses
      * (`unauthorized`, `forbidden`) are each logged as an error through `onError`, and a failure
      * that passes by itself (`network`, `server_error`, `rate_limited`) as a warning through
-     * `onWarn`, each at most once a minute: across requests where the client has a PSR-16 store
+     * `onWarn`, each at most once a minute (a `404`, which means the base URL is wrong, is an
+     * error too, on the refused key's minute): across requests where the client has a PSR-16 store
      * (an adapter passes the framework's), and per instance, so per request under PHP-FPM, where
      * it has none. What CAN throw is a misconfiguration - a condition naming a member the plan
      * does not serve, with `onMissingField` set to throw.
@@ -186,7 +187,7 @@ final class Core
         try {
             $result = $this->client->lookup($ip, $agent === '' ? [] : ['userAgent' => $agent]);
         } catch (VPNDetectionException $error) {
-            $this->reportFailure($error);
+            $this->reportFailure($error, $ip);
             return new Lookup(
                 blocked: $this->options->failClosed,
                 ip: $ip,
@@ -392,9 +393,9 @@ final class Core
 
     // A site that fails open hears of a failed lookup nowhere else. A spent quota and a refused key
     // are errors, a failure that passes by itself is a warning, and a `bad_request` is said nowhere,
-    // since a visitor can cause one. None carries a word of the answer or of the request, bar the
+    // since a visitor can cause one, bar a `404`: the base URL names no lookup API. None carries a word of the answer or of the request, bar the
     // spent quota's, which gives the API's own.
-    private function reportFailure(VPNDetectionException $error): void
+    private function reportFailure(VPNDetectionException $error, string $ip): void
     {
         $kind = $error->kind->value;
         $outcome = $this->options->failClosed ? 'refused' : 'let through';
@@ -409,6 +410,17 @@ final class Core
                         "a lookup raised {$kind}: the API refused this API key, so requests are not being "
                         . "checked. This one was {$outcome}, with nothing attached. Set a key that works "
                         . '(logged at most once a minute).'
+                    );
+                }
+                break;
+            case ErrorKind::BadRequest:
+                // The API answers no address with a 404, so this one says where the lookups are
+                // going. A zone goes into the URL's path as text a visitor may have written.
+                if ($error->status === 404 && !str_contains($ip, '%') && $this->due(self::REFUSED_LOG_KEY)) {
+                    $this->logError(
+                        "a lookup raised {$kind}: the base URL answered 404, which the API never does for an "
+                        . "address, so requests are not being checked. This one was {$outcome}, with nothing "
+                        . 'attached. Check the base URL (logged at most once a minute).'
                     );
                 }
                 break;
