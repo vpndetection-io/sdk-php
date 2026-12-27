@@ -409,6 +409,32 @@ final class ClientTest extends TestCase
         }
     }
 
+    // A day of the week that did not match the date moved it to that day, days past the date.
+    public function testARetryAfterDateIsReadByItsNumbersNotItsDayOfTheWeek(): void
+    {
+        $when = time() + 3600;
+        $wrong = $when + 2 * 86400;
+        foreach ([
+            'IMF-fixdate' => gmdate('D', $wrong) . gmdate(', d M Y H:i:s \G\M\T', $when),
+            'RFC 850' => gmdate('l', $wrong) . gmdate(', d-M-y H:i:s \G\M\T', $when),
+            'asctime' => gmdate('D ', $wrong) . gmdate('M ', $when) . sprintf('%2d', (int) gmdate('j', $when))
+                . gmdate(' H:i:s Y', $when),
+        ] as $form => $retryAfter) {
+            $stub = new Stub(['/api/v1/database/list' => [
+                'status' => 429,
+                'headers' => ['Retry-After' => $retryAfter],
+                'body' => ['rc' => 'RATE_LIMITED'],
+            ]]);
+            try {
+                (new Client(new Options(retries: 0, httpClient: $stub->client)))->database->list();
+                self::fail("{$form}: answered");
+            } catch (VPNDetectionException $e) {
+                self::assertGreaterThanOrEqual(3590, $e->retryAfterSeconds, "{$form}: {$retryAfter}");
+                self::assertLessThanOrEqual(3600, $e->retryAfterSeconds, "{$form}: {$retryAfter}");
+            }
+        }
+    }
+
     /**
      * Every form RFC 9110 has a recipient accept is a throttle, read as GMT. An
      * asctime date says no zone, and was read in the process's default one.

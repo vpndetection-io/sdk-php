@@ -24,11 +24,12 @@ final class Errors
 {
     /**
      * The three forms of HTTP date a recipient accepts (RFC 9110, section 5.6.7):
-     * IMF-fixdate, RFC 850 and asctime, all in GMT.
+     * IMF-fixdate, RFC 850 and asctime, all in GMT. The first group is the date without
+     * its day of the week.
      */
-    private const HTTP_DATE = '/^(?:[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT'
-        . '|[A-Z][a-z]{5,8}, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT'
-        . '|[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4})$/';
+    private const HTTP_DATE = '/^(?|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT)'
+        . '|(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT)'
+        . '|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}))$/';
 
     /** The user and password in a URL's authority. */
     private const URL_LOGIN = '~(?<=//)[^/\s"?#]*@~';
@@ -256,11 +257,12 @@ final class Errors
         // one eleven hours away, `tomorrow` and `+1 day`, each a wait the server
         // never asked for. Every form is GMT, asctime's without saying so, so the
         // zone is given rather than taken from the process's default.
-        if (preg_match(self::HTTP_DATE, $value) !== 1) {
+        if (preg_match(self::HTTP_DATE, $value, $date) !== 1) {
             return null;
         }
+        // Read by its numbers: a day of the week that does not match the date moved it to that day.
         try {
-            $when = (new DateTimeImmutable($value, new DateTimeZone('UTC')))->getTimestamp();
+            $when = (new DateTimeImmutable($date[1], new DateTimeZone('UTC')))->getTimestamp();
         } catch (Exception) {
             return null;
         }
