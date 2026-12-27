@@ -23,7 +23,9 @@ final class Options
          * on its organization's quota, and a paid plan answers more fields. A batch needs a
          * key on a paid plan.
          */
+        #[\SensitiveParameter]
         public readonly ?string $apiKey = null,
+        #[\SensitiveParameter]
         public readonly string $baseUrl = Client::DEFAULT_BASE_URL,
         /** Pass false to disable caching. */
         public readonly bool $cache = true,
@@ -94,5 +96,18 @@ final class Options
             throw new InvalidArgumentException('apiKey must not contain a control character');
         }
         CallOptions::assertTimeout($timeout);
+    }
+
+    /**
+     * What `var_dump` and `print_r` show: neither the key nor a login in the base URL.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return array_merge(get_object_vars($this), [
+            'apiKey' => $this->apiKey === null ? null : '(hidden)',
+            'baseUrl' => Errors::shownBase($this->baseUrl),
+        ]);
     }
 }

@@ -15,16 +15,19 @@ namespace VPNDetection;
 final class TokenResponse
 {
     public function __construct(
+        #[\SensitiveParameter]
         public readonly string $accessToken,
         /** Always `Bearer`. */
         public readonly string $tokenType,
         /** Seconds until the access token expires. */
         public readonly int $expiresIn,
         /** Spent by the refresh that presents it, so keep the one each refresh returns. */
+        #[\SensitiveParameter]
         public readonly ?string $refreshToken = null,
         /** The scopes granted, space-delimited. An empty string is present, not absent. */
         public readonly ?string $scope = null,
         public readonly ?string $apikeyId = null,
+        #[\SensitiveParameter]
         public readonly ?string $apikey = null,
     ) {
     }

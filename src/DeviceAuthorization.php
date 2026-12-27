@@ -12,6 +12,7 @@ namespace VPNDetection;
 final class DeviceAuthorization
 {
     public function __construct(
+        #[\SensitiveParameter]
         public readonly string $deviceCode,
         /** What the person types in at `$verificationUri`. */
         public readonly string $userCode,

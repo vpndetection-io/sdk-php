@@ -30,7 +30,7 @@ final class StoreCache implements AnswerCache
     public function __construct(
         private readonly CacheInterface $store,
         float $ttlSeconds,
-        private readonly string $scope,
+        private readonly \SensitiveParameterValue $scope,
     ) {
         $this->ttlSeconds = max(1, (int) ceil($ttlSeconds));
     }
@@ -93,7 +93,7 @@ final class StoreCache implements AnswerCache
     // must accept, and with neither the key nor the address in the clear.
     private function key(string $ip): string
     {
-        return 'vpndetection.' . substr(hash('sha256', $this->scope . "\0" . $ip), 0, 48);
+        return 'vpndetection.' . substr(hash('sha256', $this->scope->getValue() . "\0" . $ip), 0, 48);
     }
 
     /** @param array<mixed> $raw */

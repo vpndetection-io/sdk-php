@@ -10,6 +10,7 @@ use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\Each;
 use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\Uri;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use Psr\Http\Message\RequestInterface;
@@ -65,8 +66,12 @@ final class Client
 
     public function __construct(Options $options = new Options())
     {
+        // A base URL that is no URL failed every call with Guzzle's own exception, whose trace holds
+        // the request and so the key. Each call now fails as a network error, with nothing sent.
+        $usable = self::parses($options->baseUrl);
+        $baseUrl = $usable ? rtrim($options->baseUrl, '/') : 'http://unusable-base-url.invalid';
         $config = (new Configuration())
-            ->setHost(rtrim($options->baseUrl, '/'))
+            ->setHost($baseUrl)
             ->setUserAgent(self::userAgent());
         // Set only when there is one: `Authorization: Bearer ` with nothing
         // after it reads as a wrong key rather than as no key, and a key of
@@ -84,6 +89,7 @@ final class Client
             $options->retries,
             $options->timeout,
             ownHttp: $options->httpClient === null && !self::guzzleHandlerReplaced(),
+            unusable: $usable ? null : 'the base URL is not a valid URL',
         );
         $this->store = $options->cache ? $options->cacheStore : null;
         $this->cache = match (true) {
@@ -91,13 +97,23 @@ final class Client
             $options->cacheStore !== null => new StoreCache(
                 $options->cacheStore,
                 $options->cacheTtlSeconds,
-                $apiKey . "\0" . rtrim($options->baseUrl, '/'),
+                new \SensitiveParameterValue($apiKey . "\0" . rtrim($options->baseUrl, '/')),
             ),
             default => new Cache($options->cacheMaxSize, $options->cacheTtlSeconds),
         };
         $this->concurrency = $options->concurrency;
         $this->database = new DatabaseApi(new WireDatabaseApi($http, $config), $this->transport, self::userAgent());
-        $this->oauth = new OauthApi($this->transport, rtrim($options->baseUrl, '/'), self::userAgent());
+        $this->oauth = new OauthApi($this->transport, $baseUrl, self::userAgent());
+    }
+
+    private static function parses(#[\SensitiveParameter] string $baseUrl): bool
+    {
+        try {
+            new Uri(rtrim($baseUrl, '/') . '/path');
+            return true;
+        } catch (InvalidArgumentException) {
+            return false;
+        }
     }
 
     // An app can replace Guzzle's default handler for the whole process (8.x's
@@ -163,7 +179,7 @@ final class Client
     public function lookup(string $ip, array $options = []): Result
     {
         CallOptions::assert($options, ['retries', 'timeout', 'userAgent']);
-        return $this->lookupAsync($ip, $options)->wait();
+        return $this->transport->await($this->lookupAsync($ip, $options));
     }
 
     /**
@@ -189,10 +205,10 @@ final class Client
     {
         CallOptions::assert($options, ['retries', 'timeout', 'userAgent']);
         $request = self::withUserAgent($this->lookupApi->lookupMyIpRequest(), CallOptions::userAgent($options));
-        return $this->transport->sendAsync(
+        return $this->transport->await($this->transport->sendAsync(
             $request, $options['retries'] ?? null, CallOptions::timeout($options),
             read: self::result(...),
-        )->then(self::answered(...))->wait();
+        )->then(self::answered(...)));
     }
 
     /**
@@ -216,12 +232,12 @@ final class Client
     {
         CallOptions::assert($options, ['retries', 'timeout']);
         $request = $this->entitlementApi->myEntitlementRequest();
-        return $this->transport->sendAsync(
+        return $this->transport->await($this->transport->sendAsync(
             $request, $options['retries'] ?? null, CallOptions::timeout($options),
             read: static fn (ResponseInterface $r): Entitlement => Entitlement::fromWire(
                 Transport::toModel((string) $r->getBody(), WireEntitlement::class, $r->getStatusCode()),
             ),
-        )->wait();
+        ));
     }
 
     /**
@@ -337,12 +353,16 @@ final class Client
         // Reinstated in input order: the callbacks fire in completion order, and
         // a caller iterating the result should see what they passed in.
         $ordered = [];
+        // A failed chunk's addresses share one error, and go on sharing it once it is rebuilt.
+        $scrubbed = new \WeakMap();
         foreach ($asked as $i => $ip) {
             $answer = $answers[$keys[$i]];
+            if ($answer instanceof VPNDetectionException) {
+                $ordered[$ip] = $scrubbed[$answer] ??= Errors::scrubbed($answer);
+                continue;
+            }
             // Cached as the answer it is, so each hit raises again.
-            $ordered[$ip] = $answer instanceof Result && $answer->capReached === true
-                ? Errors::capped($answer)
-                : $answer;
+            $ordered[$ip] = $answer->capReached === true ? Errors::capped($answer) : $answer;
         }
         return $ordered;
     }

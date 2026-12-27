@@ -65,7 +65,7 @@ class Configuration
      *
      * @var string
      */
-    protected string $accessToken = '';
+    protected ?\SensitiveParameterValue $accessToken = null;
 
     /**
      * Boolean format for query string
@@ -93,7 +93,7 @@ class Configuration
      *
      * @var string
      */
-    protected string $host = 'https://api.vpndetection.io';
+    protected \SensitiveParameterValue|string $host = 'https://api.vpndetection.io';
 
     /**
      * User agent of the HTTP request, set to "OpenAPI-Generator/{version}/PHP" by default
@@ -197,9 +197,9 @@ class Configuration
      *
      * @return $this
      */
-    public function setAccessToken(string $accessToken): static
+    public function setAccessToken(#[\SensitiveParameter] string $accessToken): static
     {
-        $this->accessToken = $accessToken;
+        $this->accessToken = new \SensitiveParameterValue($accessToken);
         return $this;
     }
 
@@ -210,7 +210,7 @@ class Configuration
      */
     public function getAccessToken(): string
     {
-        return $this->accessToken;
+        return (string) $this->accessToken?->getValue();
     }
 
     /**
@@ -290,9 +290,9 @@ class Configuration
      *
      * @return $this
      */
-    public function setHost(string $host): static
+    public function setHost(#[\SensitiveParameter] string $host): static
     {
-        $this->host = $host;
+        $this->host = str_contains($host, '@') ? new \SensitiveParameterValue($host) : $host;
         return $this;
     }
 
@@ -303,7 +303,7 @@ class Configuration
      */
     public function getHost(): string
     {
-        return $this->host;
+        return $this->host instanceof \SensitiveParameterValue ? $this->host->getValue() : $this->host;
     }
 
     /**

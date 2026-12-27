@@ -81,12 +81,16 @@ final class OauthApi
     /** @var Closure(float): void The poll's wait, in seconds. Replaced together with `$now` in tests. */
     private Closure $sleep;
 
+    /** Held where no dump shows it, since it may carry a login. */
+    private readonly \SensitiveParameterValue $baseUrl;
+
     /** @internal Built by `Client`. */
     public function __construct(
         private readonly Transport $transport,
-        private readonly string $baseUrl,
+        #[\SensitiveParameter] string $baseUrl,
         private readonly string $userAgent,
     ) {
+        $this->baseUrl = new \SensitiveParameterValue($baseUrl);
         $this->now = static fn (): float => hrtime(true) / 1e9;
         // sleep() and usleep() wrap past 2**32 of their unit (measured on 8.3:
         // sleep(4294967297) returns after 1 s), and (int) of a float past
@@ -112,7 +116,7 @@ final class OauthApi
     public function metadata(array $options = []): OauthMetadata
     {
         CallOptions::assert($options, ['timeout']);
-        $request = new Request('GET', $this->baseUrl . '/.well-known/oauth-authorization-server', [
+        $request = new Request('GET', $this->url('/.well-known/oauth-authorization-server'), [
             'Accept' => 'application/json',
             'User-Agent' => $this->userAgent,
         ]);
@@ -182,7 +186,7 @@ final class OauthApi
      */
     public function exchangeDeviceCode(
         string $clientId,
-        string $deviceCode,
+        #[\SensitiveParameter] string $deviceCode,
         array $options = [],
     ): TokenResponse {
         CallOptions::assert($options, ['timeout']);
@@ -199,7 +203,7 @@ final class OauthApi
      */
     public function exchangeRefreshToken(
         string $clientId,
-        string $refreshToken,
+        #[\SensitiveParameter] string $refreshToken,
         array $options = [],
     ): TokenResponse {
         CallOptions::assert($options, ['timeout']);
@@ -223,7 +227,7 @@ final class OauthApi
      */
     public function exchangeAuthorizationCode(
         string $clientId,
-        string $code,
+        #[\SensitiveParameter] string $code,
         #[\SensitiveParameter] string $codeVerifier,
         string $redirectUri,
         array $options = [],
@@ -243,6 +247,8 @@ final class OauthApi
      * Makes no request. Once they decide, the server redirects to `$redirectUri`
      * with a `code` for `exchangeAuthorizationCode` (and `state`, when one was
      * given), or with an `error`.
+     *
+     * A user and password in the client's base URL are left out of it.
      *
      * Every value is percent-encoded over UTF-8 with only A-Z a-z 0-9 - . _ ~
      * left literal, so a space is %20 and never +. An option given empty is left
@@ -286,7 +292,8 @@ final class OauthApi
             }
             $query[] = $name . '=' . rawurlencode($value);
         }
-        return $this->baseUrl . '/oauth/authorize?' . implode('&', $query);
+        // The person's browser opens this, so a login in the base URL is left out of it.
+        return Errors::baseWithoutLogin($this->baseUrl->getValue()) . '/oauth/authorize?' . implode('&', $query);
     }
 
     /**
@@ -326,7 +333,7 @@ final class OauthApi
         }
         $request = new Request(
             'POST',
-            $this->baseUrl . '/oauth/register',
+            $this->url('/oauth/register'),
             [
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
@@ -373,7 +380,7 @@ final class OauthApi
      * @param array{timeout?: float} $options
      * @throws VPNDetectionException
      */
-    public function revoke(string $clientId, string $token, array $options = []): void
+    public function revoke(string $clientId, #[\SensitiveParameter] string $token, array $options = []): void
     {
         CallOptions::assert($options, ['timeout']);
         $form = ['token' => $token, 'client_id' => $clientId];
@@ -397,7 +404,7 @@ final class OauthApi
      */
     public function pollDeviceToken(
         string $clientId,
-        DeviceAuthorization $device,
+        #[\SensitiveParameter] DeviceAuthorization $device,
         array $options = [],
     ): TokenResponse {
         CallOptions::assert($options, ['timeout']);
@@ -428,7 +435,11 @@ final class OauthApi
     }
 
     /** @param array{timeout?: float} $options */
-    private function exchangeDevice(string $clientId, string $deviceCode, array $options): TokenResponse
+    private function exchangeDevice(
+        string $clientId,
+        #[\SensitiveParameter] string $deviceCode,
+        array $options,
+    ): TokenResponse
     {
         return $this->exchange([
             'grant_type' => self::DEVICE_CODE_GRANT,
@@ -441,10 +452,10 @@ final class OauthApi
      * @param array<string, string> $form
      * @param array{timeout?: float} $options
      */
-    private function exchange(array $form, array $options): TokenResponse
+    private function exchange(#[\SensitiveParameter] array $form, array $options): TokenResponse
     {
-        $response = $this->send($this->form('/oauth/token', $form), 0, $options);
-        $m = self::members($response, self::TOKEN_RESPONSE);
+        // Read inside the call: a failure to read it would otherwise record the tokens in its trace.
+        $m = $this->fetch($this->form('/oauth/token', $form), self::TOKEN_RESPONSE, $options, 0);
         return new TokenResponse(
             accessToken: $m['access_token'],
             tokenType: $m['token_type'],
@@ -462,11 +473,11 @@ final class OauthApi
      *
      * @param array<string, string> $fields
      */
-    private function form(string $path, array $fields): Request
+    private function form(string $path, #[\SensitiveParameter] array $fields): Request
     {
         return new Request(
             'POST',
-            $this->baseUrl . $path,
+            $this->url($path),
             [
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/x-www-form-urlencoded',
@@ -488,23 +499,36 @@ final class OauthApi
      * @param array{timeout?: float} $options
      * @return array<string, mixed>
      */
-    private function fetch(Request $request, array $members, array $options): array
-    {
-        return $this->transport->sendAsync(
+    private function fetch(
+        #[\SensitiveParameter] Request $request,
+        array $members,
+        array $options,
+        ?int $retries = null,
+    ): array {
+        return $this->transport->await($this->transport->sendAsync(
             $request,
-            null,
+            $retries,
             CallOptions::timeout($options),
             self::refusal(...),
             static fn (ResponseInterface $response): array => self::members($response, $members),
-        )->wait();
+        ));
     }
 
     /** @param array{timeout?: float} $options */
-    private function send(Request $request, ?int $retries, array $options): ResponseInterface
+    private function send(
+        #[\SensitiveParameter] Request $request,
+        ?int $retries,
+        array $options,
+        ?Closure $read = null,
+    ): ResponseInterface {
+        return $this->transport->await($this->transport->sendAsync(
+            $request, $retries, CallOptions::timeout($options), self::refusal(...), $read,
+        ));
+    }
+
+    private function url(string $path): string
     {
-        return $this->transport->sendAsync(
-            $request, $retries, CallOptions::timeout($options), self::refusal(...),
-        )->wait();
+        return $this->baseUrl->getValue() . $path;
     }
 
     /**

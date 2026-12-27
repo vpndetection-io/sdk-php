@@ -73,6 +73,10 @@ python3 scripts/open_enums.py src/Internal/Model
 # final newline (scripts/anchor_patterns.py).
 python3 scripts/anchor_patterns.py src/Internal/Api
 
+# The generated Configuration holds the API key in a plain property, which every dump prints
+# (scripts/hide_secrets.py).
+python3 scripts/hide_secrets.py src/Internal/Configuration.php
+
 rm -rf .gen
 echo "regenerated src/Internal from spec/openapi.yaml"
 grep -m1 '^  version:' spec/openapi.yaml

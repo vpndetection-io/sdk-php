@@ -52,6 +52,8 @@ final class Core
     private const NON_PUBLIC_ADDRESS_WARNING = 'non_public_address';
 
     private readonly Client $client;
+    /** The options given, less the key and base URL, which only the client needs. */
+    private readonly Options $options;
     /** @var callable(mixed): ?string */
     private readonly mixed $selector;
     /**
@@ -84,9 +86,11 @@ final class Core
 
     /** @param callable(mixed): ?string $defaultIpSelector */
     public function __construct(
-        private readonly Options $options,
+        Options $options,
         callable $defaultIpSelector,
     ) {
+        // Kept without them, so no dump of this core shows either.
+        $this->options = new Options(...array_merge(get_object_vars($options), ['apiKey' => null, 'baseUrl' => null]));
         Condition::validate($options->blockCondition);
         // One that cannot be called fails the request that calls it, so it is refused here.
         $calls = [
