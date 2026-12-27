@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.4.2 - 2026-12-27
+
+### Fixes
+
+- Keep the API key and a base URL's login out of dumps and errors ([`29b9017`](https://github.com/vpndetection-io/sdk-php/commit/29b901742f181a8d8b2bb0d223ccda8ed48dc220))
+- Keep a signed download link's query out of a failed download's error ([`ddc9ea4`](https://github.com/vpndetection-io/sdk-php/commit/ddc9ea43074ef9c1c6c7a9c55022c06adea6d563))
+- Keep a batch whole when an address or User-Agent is not UTF-8 ([`d8b5789`](https://github.com/vpndetection-io/sdk-php/commit/d8b578910be99d70e7d79cfdc1a3fe6c44023ebf))
+- Refuse an answer with a null the API never sends ([`d33cacf`](https://github.com/vpndetection-io/sdk-php/commit/d33cacf626b4e5e1fa049f6b717f9bc5904effef))
+- Middleware: log an error when the base URL answers 404 ([`0c452e1`](https://github.com/vpndetection-io/sdk-php/commit/0c452e1b2bb47b219d776b13313d59d885e1fe5b))
+- Keep a connection failure's class and error number, and refuse a sign-in link on a base URL that is no URL ([`b225876`](https://github.com/vpndetection-io/sdk-php/commit/b22587667c4b77be2543df9894375f814c3efd59))
+- OAuth: a revocation answered by a redirect is an error, not a sign-out ([`0831a30`](https://github.com/vpndetection-io/sdk-php/commit/0831a3071e8c7ebf6cfb17ca0aaef374a0e803cf))
+- OAuth: refuse an empty object where an answer's list belongs ([`0f81151`](https://github.com/vpndetection-io/sdk-php/commit/0f811514f0df53b33cdf8f217709f4b4cbc233c2))
+- Middleware: recognize 4 more crawlers ([`2dbc52f`](https://github.com/vpndetection-io/sdk-php/commit/2dbc52faff8475c8fac428d31adc19902e58b7b9))
+
 ## 5.4.1 - 2026-12-26
 
 ### Fixes
