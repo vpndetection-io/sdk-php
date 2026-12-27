@@ -27,6 +27,15 @@ final class Errors
         . '|[A-Z][a-z]{5,8}, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT'
         . '|[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4})$/';
 
+    /** The user and password in a URL's authority. */
+    private const URL_LOGIN = '~(?<=//)[^/\s"?#]*@~';
+
+    /**
+     * A URL's query, in any form of link, to a space or a quote: a `'` or a `)` may be part of it,
+     * bar the `): ` that closes PHP's `fopen(...)`.
+     */
+    private const URL_QUERY = '~(?<=\S)\?(?:(?!\):\s)[^\s"])*~';
+
     /**
      * @param string|null $context Replaces the body as the source of the message, for a response
      *                             whose body must NOT be read: nothing bounds the size of an object
@@ -115,6 +124,34 @@ final class Errors
             $status,
             null,
             $previous,
+        );
+    }
+
+    /** A message naming a URL, without the user and password in it. */
+    public static function withoutLogin(#[\SensitiveParameter] string $text): string
+    {
+        return (string) preg_replace(self::URL_LOGIN, '', $text);
+    }
+
+    /**
+     * A download's failure, without its link: Guzzle names the whole URL in a message and keeps it in
+     * the request it raises, and a signed link's query is what authorizes the file. The kind, status
+     * and reason are kept, with no cause.
+     */
+    public static function withoutLink(#[\SensitiveParameter] Throwable $e): VPNDetectionException
+    {
+        if ($e instanceof VPNDetectionException) {
+            return new VPNDetectionException(
+                $e->kind,
+                (string) preg_replace(self::URL_QUERY, '', self::withoutLogin($e->getMessage())),
+                $e->status,
+                $e->retryAfterSeconds,
+            );
+        }
+        // Guzzle refuses to build a request for a link that is no URL, and repeats it as it came.
+        return new VPNDetectionException(
+            ErrorKind::ServerError,
+            'the download link the API answered with is not a URL that can be fetched',
         );
     }
 

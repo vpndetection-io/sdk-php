@@ -35,7 +35,6 @@ final class DatabaseApi
      * A URL with a query, its first group all of it but the query, which runs to a space or a quote:
      * a `'` or a `)` may be part of it, bar the `): ` that closes PHP's `fopen(...)`.
      */
-    private const URL_QUERY = '~(https?://[^\s"?#]*)\?(?:(?!\):\s)[^\s"])*~i';
 
     public function __construct(
         private readonly WireDatabaseApi $api,
@@ -221,29 +220,12 @@ final class DatabaseApi
                 'object storage refused the download link',
             );
         } catch (Throwable $e) {
-            throw self::withoutLinkQuery($e);
+            throw Errors::withoutLink($e);
         }
-    }
-
-    // Guzzle 7 puts the whole URL in a transport error's message, and a signed link's query is
-    // what authorizes the file: it is cut from the message, and the cause that holds it dropped.
-    // Sensitive, so a trace that records arguments does not hand the original back.
-    private static function withoutLinkQuery(#[\SensitiveParameter] Throwable $e): Throwable
-    {
-        for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
-            if (preg_match(self::URL_QUERY, $cause->getMessage()) === 1) {
-                return new VPNDetectionException(
-                    $e instanceof VPNDetectionException ? $e->kind : ErrorKind::ServerError,
-                    (string) preg_replace(self::URL_QUERY, '$1', $e->getMessage()),
-                    $e instanceof VPNDetectionException ? $e->status : null,
-                );
-            }
-        }
-        return $e;
     }
 
     /** @param resource $handle */
-    private static function drain(ResponseInterface $response, $handle): int
+    private static function drain(#[\SensitiveParameter] ResponseInterface $response, $handle): int
     {
         $body = $response->getBody();
         $written = 0;
@@ -270,16 +252,19 @@ final class DatabaseApi
     // Guzzle from 8.3.0 raises a short body itself, as a plain RuntimeException
     // from read(), where earlier releases end it as an EOF for
     // assertWholeTransfer to catch. Either way it is the same retryable failure.
-    private static function readChunk(ResponseInterface $response, StreamInterface $body, int $written): string
-    {
+    private static function readChunk(
+        #[\SensitiveParameter] ResponseInterface $response,
+        #[\SensitiveParameter] StreamInterface $body,
+        int $written,
+    ): string {
         try {
             return $body->read(self::CHUNK_BYTES);
-        } catch (RuntimeException $e) {
+        } catch (RuntimeException) {
+            // Without the cause: its trace holds the stream, and the stream the link.
             throw new VPNDetectionException(
                 ErrorKind::Network,
                 sprintf('the transfer ended after %d of %s bytes', $written, $response->getHeaderLine('Content-Length')),
                 $response->getStatusCode(),
-                previous: $e,
             );
         }
     }
@@ -287,7 +272,10 @@ final class DatabaseApi
     // A transfer that dies mid-body reaches PHP as a plain EOF, so a short read
     // is silent unless what arrived is checked against what was promised. Node's
     // fetch raises this for itself; here it has to be asserted.
-    private static function assertWholeTransfer(ResponseInterface $response, int $written): void
+    private static function assertWholeTransfer(
+        #[\SensitiveParameter] ResponseInterface $response,
+        int $written,
+    ): void
     {
         $declared = $response->getHeaderLine('Content-Length');
         if ($declared !== '' && (int) $declared !== $written) {
