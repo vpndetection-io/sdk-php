@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.4.3 - 2026-12-27
+
+### Fixes
+
+- Refuse a base URL no request can be sent to when the client is built ([`577b354`](https://github.com/vpndetection-io/sdk-php/commit/577b35412280fa65e071804262de4f73735dfc44))
+- Wait out a Retry-After date by its numbers, whatever weekday it names ([`0f8b3a3`](https://github.com/vpndetection-io/sdk-php/commit/0f8b3a3bcbcd651dff70b50a7ad1a174f728ddfa))
+- Refuse an unknown database format as a bad request ([`16c3fa1`](https://github.com/vpndetection-io/sdk-php/commit/16c3fa118519257f7943c133a4b07d036fb35c93))
+
 ## 5.4.2 - 2026-12-27
 
 ### Fixes
