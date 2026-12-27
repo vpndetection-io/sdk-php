@@ -89,8 +89,6 @@ final class OauthApi
         private readonly Transport $transport,
         #[\SensitiveParameter] string $baseUrl,
         private readonly string $userAgent,
-        /** Whether the client's base URL is no URL, so `$baseUrl` only stands in for it. */
-        private readonly bool $unusable = false,
     ) {
         $this->baseUrl = new \SensitiveParameterValue($baseUrl);
         $this->now = static fn (): float => hrtime(true) / 1e9;
@@ -268,9 +266,6 @@ final class OauthApi
         array $options = [],
     ): string {
         CallOptions::assert($options, ['scope', 'state', 'resource']);
-        if ($this->unusable) {
-            throw new InvalidArgumentException('the base URL is not a valid URL');
-        }
         $params = [
             'response_type' => 'code',
             'client_id' => $clientId,

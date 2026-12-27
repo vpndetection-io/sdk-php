@@ -147,32 +147,33 @@ final class SecretsTest extends TestCase
         self::assertSame([], $e->getPrevious()->getRequest()->getHeader('Authorization'));
     }
 
-    public function testABaseUrlThatIsNoUrlFailsEachCallAsANetworkErrorWithNothingSent(): void
+    public function testARefusedBaseUrlShowsNeitherTheKeyNorALogin(): void
     {
         foreach ([
             'https://user:l0gin-secret@[x',
             'https://user:l0gin-secret@gateway.example.test:99999',
         ] as $baseUrl) {
-            $stub = new Stub();
-            $client = new Client(new Options(apiKey: 'k3y-secret', baseUrl: $baseUrl, httpClient: $stub->client));
             foreach ([
-                static fn () => $client->lookup('9.9.9.9'),
-                static fn () => throw $client->lookupBatch(['9.9.9.9'])['9.9.9.9'],
-                static fn () => $client->database->list(),
-                static fn () => $client->oauth->revoke('cid', 't0ken-secret'),
-            ] as $call) {
-                $e = self::failure($call);
-                self::assertSame(ErrorKind::Network, $e->kind, $baseUrl);
-                self::assertSame('the base URL is not a valid URL', $e->getMessage(), $baseUrl);
-                self::assertHidden($baseUrl, self::dumps($e) + ['(string)' => (string) $e]);
+                'client' => static fn () => new Client(new Options(apiKey: 'k3y-secret', baseUrl: $baseUrl)),
+                'middleware core' => static fn () => new Core(
+                    new MwOptions(apiKey: 'k3y-secret', baseUrl: $baseUrl),
+                    static fn (): string => '9.9.9.9',
+                ),
+            ] as $name => $build) {
+                try {
+                    $build();
+                    self::fail("{$name} took {$baseUrl}");
+                } catch (\InvalidArgumentException $e) {
+                    self::assertHidden($name, self::dumps($e) + ['(string)' => (string) $e]);
+                    // A reporter that reads a trace's objects by their properties reads the key too.
+                    foreach ($e->getTrace() as $frame) {
+                        foreach ($frame['args'] ?? [] as $arg) {
+                            self::assertNotInstanceOf(Options::class, $arg, $name);
+                            self::assertNotInstanceOf(MwOptions::class, $arg, $name);
+                        }
+                    }
+                }
             }
-            try {
-                $client->oauth->authorizationUrl('cid', 'https://app.example.test/cb', 'challenge');
-                self::fail("{$baseUrl} made a sign-in link");
-            } catch (\InvalidArgumentException $e) {
-                self::assertSame('the base URL is not a valid URL', $e->getMessage());
-            }
-            self::assertSame([], $stub->calls, $baseUrl);
         }
     }
 

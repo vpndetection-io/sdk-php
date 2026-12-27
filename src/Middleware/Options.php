@@ -26,6 +26,10 @@ final class Options
         /** With none, or a blank one, and no `client`, the middleware warns when it is built. */
         #[\SensitiveParameter]
         public readonly ?string $apiKey = null,
+        /**
+         * Where the API is, null for the default. One no request can be sent to is refused when the
+         * middleware is built. Ignored when `client` is given.
+         */
         #[\SensitiveParameter]
         public readonly ?string $baseUrl = null,
         /**

@@ -84,9 +84,12 @@ final class Core
     /** @var \Closure(): float Seconds, read for this instance's once-a-minute bound; a test swaps it. */
     private \Closure $clock;
 
-    /** @param callable(mixed): ?string $defaultIpSelector */
+    /**
+     * @param callable(mixed): ?string $defaultIpSelector
+     * @throws \InvalidArgumentException An option cannot be used, such as a `baseUrl` no request can be sent to.
+     */
     public function __construct(
-        Options $options,
+        #[\SensitiveParameter] Options $options,
         callable $defaultIpSelector,
     ) {
         // Kept without them, so no dump of this core shows either.
