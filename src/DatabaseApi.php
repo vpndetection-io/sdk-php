@@ -81,7 +81,7 @@ final class DatabaseApi
         // the depth honest; reading a top-level `sha256` returns nothing against
         // a perfectly healthy API.
         return $this->transport->read(
-            $this->api->databaseChecksumRequest($id, WireFormat::from($format)),
+            $this->api->databaseChecksumRequest($id, self::format($format)),
             static fn (ResponseInterface $r): DbChecksums
                 => DbChecksums::fromWire(self::model($r, DatabaseChecksumsResponse::class)->getChecksums()),
         );
@@ -124,7 +124,7 @@ final class DatabaseApi
     public function downloadUrl(string $id, string $format, ?string $build = null): string
     {
         return $this->transport->read(
-            $this->api->downloadDatabaseRequest($id, WireFormat::from($format), $build),
+            $this->api->downloadDatabaseRequest($id, self::format($format), $build),
             static function (ResponseInterface $r): string {
                 $location = $r->getHeaderLine('Location');
                 if ($r->getStatusCode() === 302 && $location !== '') {
@@ -206,6 +206,15 @@ final class DatabaseApi
         }
         self::assertWholeTransfer($response, strlen($bytes));
         return $bytes;
+    }
+
+    // Refused here with nothing sent: the generated enum raised a `ValueError` naming itself.
+    private static function format(string $format): WireFormat
+    {
+        return WireFormat::tryFrom($format) ?? throw new VPNDetectionException(
+            ErrorKind::BadRequest,
+            'unknown database format: use ' . implode(' or ', array_column(WireFormat::cases(), 'value')),
+        );
     }
 
     // Follows the 302 as a SECOND, unauthenticated request: the presigned URL

@@ -65,6 +65,29 @@ final class DownloadTest extends TestCase
         self::assertFileDoesNotExist($path . '.part', 'the .part file outlived a successful transfer');
     }
 
+    public function testAFormatTheApiDoesNotPublishIsABadRequestWithNothingSent(): void
+    {
+        $client = $this->client(['blobBytes' => self::SMALL]);
+        $path = $this->tmp . '/bad.xml';
+        foreach ([
+            'checksums' => static fn () => $client->database->checksums('cdn_ip_v1', 'xml'),
+            'downloadUrl' => static fn () => $client->database->downloadUrl('cdn_ip_v1', 'xml'),
+            'download' => static fn () => $client->database->download('cdn_ip_v1', 'xml', $path),
+            'downloadBytes' => static fn () => $client->database->downloadBytes('cdn_ip_v1', 'xml'),
+        ] as $name => $call) {
+            try {
+                $call();
+                self::fail("{$name} took a format");
+            } catch (VPNDetectionException $e) {
+                self::assertSame(ErrorKind::BadRequest, $e->kind, $name);
+                self::assertNull($e->status, $name);
+                self::assertSame('unknown database format: use csvgz or mmdb', $e->getMessage(), $name);
+            }
+        }
+        self::assertSame([], $this->origin->requests());
+        self::assertFileDoesNotExist($path . '.part');
+    }
+
     public function testDownloadWritesIntoAStreamTheCallerOpened(): void
     {
         $client = $this->client(['blobBytes' => self::SMALL]);
@@ -339,8 +362,8 @@ final class DownloadTest extends TestCase
             ));
             $destination = sys_get_temp_dir() . '/vpndetection-link-' . bin2hex(random_bytes(6));
             foreach ([
-                'download' => static fn (): int => $client->database->download('bogon_ip_v1', 'csvgz', $destination),
-                'downloadBytes' => static fn (): string => $client->database->downloadBytes('bogon_ip_v1', 'csvgz'),
+                'download' => static fn (): int => $client->database->download('cdn_ip_v1', 'csvgz', $destination),
+                'downloadBytes' => static fn (): string => $client->database->downloadBytes('cdn_ip_v1', 'csvgz'),
             ] as $call => $run) {
                 try {
                     $run();
