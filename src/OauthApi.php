@@ -575,7 +575,10 @@ final class OauthApi
     private static function members(ResponseInterface $response, array $members): array
     {
         $status = $response->getStatusCode();
-        $body = Transport::toArray((string) $response->getBody(), $status);
+        $text = (string) $response->getBody();
+        $body = Transport::toArray($text, $status);
+        // PHP's arrays read `{}` as an empty list, so a list is told from an object on a second read.
+        $objects = (array) json_decode($text);
         $present = [];
         foreach ($members as $name => [$type, $required]) {
             $value = $body[$name] ?? null;
@@ -589,8 +592,7 @@ final class OauthApi
                 'string' => is_string($value),
                 'int' => is_int($value),
                 'bool' => is_bool($value),
-                'list' => is_array($value) && array_is_list($value)
-                    && array_filter($value, is_string(...)) === $value,
+                'list' => is_array($objects[$name] ?? null) && array_filter($value, is_string(...)) === $value,
             };
             if (!$valid) {
                 throw Errors::malformed("the answer's {$name} is not a {$type}", $status);

@@ -756,4 +756,14 @@ final class OauthTest extends TestCase
         (new Client(new Options(retries: 0, httpClient: $stub->client)))->oauth->revoke('cid', 'mo_rt_x');
         self::assertCount(1, $stub->requests);
     }
+
+    public function testAListServedAsAnEmptyObjectIsNoList(): void
+    {
+        $stub = new OauthStub([['status' => 201, 'body' => ['redirect_uris' => new \stdClass()]
+            + self::EVERY_REQUIRED_MEMBER]]);
+        $client = new Client(new Options(retries: 0, httpClient: $stub->client));
+
+        $this->expectException(VPNDetectionException::class);
+        $client->oauth->register(['http://127.0.0.1/cb']);
+    }
 }
