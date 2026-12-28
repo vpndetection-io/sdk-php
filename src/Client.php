@@ -52,6 +52,9 @@ final class Client
     /** A batch's body before any address is in it. */
     private const BATCH_ENVELOPE = '{"ips":[],"user_agents":{}}';
 
+    /** One to four decimal, octal or hexadecimal parts and a trailing dot: Guzzle sends to no such host. */
+    private const DOTTED_NUMBER = '/\A(?:0x[0-9a-f]+|0[0-7]*|[1-9][0-9]*)(?:\.(?:0x[0-9a-f]+|0[0-7]*|[1-9][0-9]*)){0,3}\.+\z/i';
+
     private readonly LookupApi $lookupApi;
     private readonly WireEntitlementApi $entitlementApi;
     private readonly Transport $transport;
@@ -121,10 +124,8 @@ final class Client
         $baseUrl = rtrim($configured, '/');
         try {
             $uri = new Uri("{$baseUrl}/path");
-            // Guzzle sends one with a host and no scheme, such as localhost:8080, over http, and
-            // none whose host holds a space, a `%` or anything past ASCII.
-            $host = $uri->getHost();
-            $usable = !$ownHttp || ($host !== '' && preg_match('/[^\x21-\x7E]|%/', $host) === 0
+            // Guzzle sends one with a host and no scheme, such as localhost:8080, over http.
+            $usable = !$ownHttp || (self::sendableHost($uri->getHost())
                 && in_array($uri->getScheme(), ['', 'http', 'https'], true));
         } catch (InvalidArgumentException) {
             $usable = false;
@@ -133,6 +134,22 @@ final class Client
             throw new InvalidArgumentException('baseUrl is not an http or https URL with a host');
         }
         return $baseUrl;
+    }
+
+    // Whether Guzzle's own handlers send to a host. They parse the ones refused here and then fail
+    // every request: a space, a `%` or anything past ASCII, brackets round anything but an IPv6
+    // address, and a number with a trailing dot, which a name may keep. The last characters are ones
+    // curl takes in no host name, as an unfilled `{host}` or `$HOST` holds.
+    private static function sendableHost(string $host): bool
+    {
+        if ($host === '' || preg_match('/[^\x21-\x7E]|%/', $host) !== 0) {
+            return false;
+        }
+        if (strpbrk($host, '[]') !== false) {
+            return $host[0] === '[' && str_ends_with($host, ']')
+                && filter_var(substr($host, 1, -1), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+        }
+        return preg_match(self::DOTTED_NUMBER, $host) === 0 && strpbrk($host, '!"$&\'()*+,;<=>^`{}') === false;
     }
 
     // An app can replace Guzzle's default handler for the whole process (8.x's

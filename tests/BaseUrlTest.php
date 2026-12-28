@@ -33,6 +33,20 @@ final class BaseUrlTest extends TestCase
         'http://%zz',
         'https://gateway.example.test ',
         'https://bücher.example',
+        // And these, which failed every request instead: brackets round no IPv6 address,
+        'https://[gateway]',
+        'https://[127.0.0.1]',
+        'https://[v1.gateway]',
+        // a number with a trailing dot,
+        'https://127.0.0.1.',
+        'http://127.1..:8080',
+        'https://0x7f000001.',
+        // and a placeholder left in, or anything else holding a character curl takes in no host name.
+        'https://$GATEWAY',
+        'https://{gateway}',
+        'https://<gateway>.example.test',
+        'https://*.example.test',
+        'https://one.example.test,two.example.test',
     ];
 
     public function testABaseUrlNoRequestCanBeSentToIsRefusedWhenBuilt(): void
@@ -84,6 +98,23 @@ final class BaseUrlTest extends TestCase
         } finally {
             $origin->stop();
         }
+    }
+
+    // A name keeps its trailing dot, which DNS allows, and `_`, and an address may be written short.
+    public function testAHostThatCanBeSentToIsStillTaken(): void
+    {
+        foreach ([
+            'https://api.example.com.',
+            'http://my_service:8080',
+            'http://127.1',
+            'http://2130706433',
+            'http://[::1]:8080',
+            'https://[::ffff:127.0.0.1]',
+            'https://[2001:DB8::1]/prefix',
+        ] as $baseUrl) {
+            new Client(new Options(baseUrl: $baseUrl));
+        }
+        $this->expectNotToPerformAssertions();
     }
 
     // A caller's own HTTP client may resolve a relative one, so only one that is no URL is refused.
