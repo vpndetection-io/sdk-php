@@ -127,6 +127,7 @@ final class BaseUrlTest extends TestCase
             'https://user:12#s3cret@gateway.example.test',
             'HTTPS://user:12/s3cret@gateway.example.test/',
             '//user:12/s3cret@gateway.example.test',
+            'user:12/s3cret@gateway.example.test',
             'https://gateway.example.test/s3cret@x',
         ] as $baseUrl) {
             foreach ([
@@ -153,6 +154,8 @@ final class BaseUrlTest extends TestCase
             'https://user:p%2Fw@gateway.example.test/prefix',
             'https://user:pa@ss@gateway.example.test',
             'https://gateway.example.test/%40scope',
+            'localhost:8080/prefix',
+            '//user:pass@gateway.example.test/prefix',
         ] as $baseUrl) {
             new Client(new Options(baseUrl: $baseUrl));
         }
