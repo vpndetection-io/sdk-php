@@ -6,8 +6,8 @@ info:
     privacy relay, a server, or nothing. The data behind those answers comes as
     files too.
 
-    Every lookup takes an API key. A free key, with no card, answers the VPN, Tor
-    and relay flags, the country and the network, on your organization's quota.
+    Use an API key for your lookups. A free key, with no card, answers the VPN,
+    Tor and relay flags, the country and the network, on your organization's quota.
     Past the quota a key gets a 429 until it resets, unless a paid plan has
     overage turned on. A paid plan answers more fields, at the quota you pick
     (https://vpndetection.io/pricing).
@@ -22,7 +22,7 @@ info:
     email: support@vpndetection.io
     url: https://vpndetection.io
   termsOfService: https://vpndetection.io/terms
-  version: 2026.12.25
+  version: 2026.12.28
 servers:
   - url: https://api.vpndetection.io
     description: Production
@@ -134,7 +134,6 @@ paths:
                       country: RO
                       rpki_status: not_found
                     hostname: ''
-                    cap_reached: false
                 paid:
                   summary: The same address on the max tier, with every field
                   value:
@@ -229,7 +228,6 @@ paths:
                       network: 146.70.116.0-146.70.116.255
                       validated: false
                       unvalidated_since: ''
-                    cap_reached: false
                 bogon:
                   summary: >-
                     A private address on the max tier: is_bogon is true, and every other flag is
@@ -318,7 +316,6 @@ paths:
                       network: ''
                       validated: false
                       unvalidated_since: ''
-                    cap_reached: false
         '400':
           description: >-
             What you sent isn't an IP address, or it has a zone at its end (`fe80::1%eth0`). Sending
@@ -493,7 +490,6 @@ paths:
                       country: RO
                       rpki_status: not_found
                     hostname: ''
-                    cap_reached: false
         '401':
           description: >-
             The key is wrong, revoked or past its expiry date, and `error` says which. Sending it
@@ -729,7 +725,6 @@ paths:
                           network: ''
                           validated: false
                           unvalidated_since: ''
-                        cap_reached: false
                     errors:
                       not-an-ip:
                         status: 400
@@ -1877,10 +1872,10 @@ components:
         is_resproxy:
           type: boolean
           description: >-
-            Whether the address was in a residential proxy network in the last 90 days. It is
-            usually somebody's home connection, lent to strangers, often without its owner knowing,
-            and by now it may be another household's. Ask for more before you refuse. From the
-            `scale` tier.
+            Whether the address was in a residential proxy network in the last 90 days or, for IPv6,
+            whether another address in the same home was in the last 7. It is usually somebody's
+            home connection, lent to strangers, often without its owner knowing, and by now it may
+            be another household's. Ask for more before you refuse. From the `scale` tier.
         is_dcproxy:
           type: boolean
           description: >-
@@ -1890,9 +1885,10 @@ components:
         is_mobproxy:
           type: boolean
           description: >-
-            Whether the address was in a mobile proxy network in the last 90 days. Phones share
-            addresses by the thousand, so one phone lent to strangers marks all the others. From the
-            `scale` tier.
+            Whether the address was in a mobile proxy network in the last 90 days or, for IPv6,
+            whether another address of the same phone was in the last 7. Phones share IPv4 addresses
+            by the thousand, so one phone lent to strangers marks all the others. From the `scale`
+            tier.
         is_ispproxy:
           type: boolean
           description: >-
@@ -2076,9 +2072,10 @@ components:
             bears that out. Missing when you sent none. From the `scale` tier.
         cap_reached:
           type: boolean
+          deprecated: true
           description: >-
-            Always `false`. A key past its quota gets a `429` and no answer, so there is nothing to
-            test here. The field stays for clients that already read it.
+            No longer returned, since a key past its quota gets a `429` and no answer. It is
+            declared only so that code written for it keeps compiling.
     BatchLookupRequest:
       type: object
       description: >-
@@ -2180,12 +2177,6 @@ components:
             mistake costs you more than a VPN let in, refuse on `high` and ask for more on the
             others. On the `max` tier.
           example: high
-        method:
-          type: string
-          deprecated: true
-          description: >-
-            Never returned, on any plan. It is declared only so that code written for it keeps
-            compiling: read `confidence` in its place.
     ClassDetail:
       type: object
       description: >-
@@ -2220,9 +2211,23 @@ components:
       description: >-
         Which proxy network had the address, and how steadily, over the last 90 days. An address in
         steady use and one that was seen a single time both set the flag, and these numbers tell
-        them apart. The object is `{}` when the flag is `false`, which it becomes 90 days after
-        `last_seen`. On the `max` tier.
+        them apart. An IPv6 address can also match because of its neighbors in the same home or
+        phone: `match` says when, and the numbers are then the whole block's. The object is `{}`
+        when the flag is `false`, which it becomes 90 days after `last_seen`, or 7 when `match` is
+        `block`. On the `max` tier.
       properties:
+        match:
+          type: string
+          enum:
+            - address
+            - block
+          description: >-
+            How the address matched, on `resproxy` and `mobproxy` alone. With `address`, this exact
+            address was in the proxy network in the last 90 days. With `block`, another address in
+            the same home's or phone's block (its IPv6 /64) was, in the last 7 days, and the other
+            fields describe that block over those 7 days. An IPv4 address only ever matches as
+            `address`.
+          example: address
         provider:
           type: string
           description: >-
@@ -2240,28 +2245,35 @@ components:
           format: date
           description: >-
             The first of the last 90 days on which a proxy network had the address. It may have had
-            it before that too.
+            it before that too. When `match` is `block`, the first of the last 7 days on which one
+            had the block.
           example: '2026-06-14'
         last_seen:
           type: string
           format: date
           description: >-
             The last day a proxy network had the address, never more than 90 days ago. The longer
-            ago, the likelier that somebody else has the address now.
+            ago, the likelier that somebody else has the address now. When `match` is `block`, the
+            last day one had the block, never more than 7 days ago.
           example: '2026-09-02'
         hits:
           type: integer
-          description: How many times the address turned up in a proxy network over the 90 days.
+          description: >-
+            How many times the address turned up in a proxy network over the 90 days, or its block
+            over the 7 when `match` is `block`.
           example: 142
         hits_days_pct:
           type: integer
           description: >-
             On what share of the 90 days, in percent, the address was in the proxy network that had
-            it the most: `100` is every day, `1` a single one.
+            it the most: `100` is every day, `1` a single one. When `match` is `block`, it is the
+            block's share of the 7 days, so a single day is `14`.
           example: 63
         providers_num:
           type: integer
-          description: How many different proxy networks had the address over the 90 days.
+          description: >-
+            How many different proxy networks had the address over the 90 days, or its block over
+            the 7 when `match` is `block`.
           example: 2
     IspproxyDetail:
       type: object
@@ -2561,9 +2573,9 @@ components:
           description: >-
             `verified`: a bot whose operator vouches for this address, so it is what it says.
             `spoofed`: it uses the name of a bot whose operator vouches for other addresses, and not
-            for this one. `unverifiable`: a bot, with nothing published to check it against.
-            `not_bot`: it doesn't say it is a bot. A script may not say so either, so read `kind` as
-            well.
+            for this one. `unverifiable`: a bot, with nothing published to check it against, or an
+            address that may still be its operator's. `not_bot`: it doesn't say it is a bot. A
+            script may not say so either, so read `kind` as well.
           example: verified
     BotDetail:
       type: object

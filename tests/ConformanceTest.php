@@ -26,7 +26,7 @@ final class ConformanceTest extends TestCase
 
     /** The keys of a lookup case's `expect` that each give one member's whole value. */
     private const EXPECT_VALUES = [
-        'vpn', 'hosting', 'dcproxy', 'ispproxy', 'pubproxy', 'location', 'asn', 'carrier', 'satellite', 'ssh',
+        'vpn', 'hosting', 'resproxy', 'dcproxy', 'mobproxy', 'ispproxy', 'pubproxy', 'location', 'asn', 'carrier', 'satellite', 'ssh',
         'smtp', 'web', 'dns_resolver', 'bittorrent', 'company', 'abuse', 'hostname', 'bot',
     ];
 
@@ -490,7 +490,7 @@ final class ConformanceTest extends TestCase
     /** @return array<string, mixed> */
     /**
      * A value the API adds to a closed vocabulary in an answer (a tier, a standing,
-     * a license type, a format, an outcome) comes back as served, and the plan's
+     * a license type, a format, an outcome, how a proxy matched) comes back as served, and the plan's
      * name is read. Each `expect` key is a wire path through the answer.
      */
     public function testAVocabularyValueTheApiAddsComesBackAsServed(): void
@@ -499,13 +499,15 @@ final class ConformanceTest extends TestCase
             'myEntitlement' => ['/api/v1/entitlement', static fn (Client $c) => $c->myEntitlement()],
             'listDatabases' => ['/api/v1/database/list', static fn (Client $c) => $c->database->list()],
             'listDownloads' => ['/api/v1/database/downloads', static fn (Client $c) => $c->database->downloads()],
+            'lookup' => [null, static fn (Client $c, string $ip) => $c->lookup($ip)],
         ];
         $raw = json_decode((string) file_get_contents(__DIR__ . '/../testdata/testdata.json'), false, 512, JSON_THROW_ON_ERROR);
         self::assertNotEmpty(self::$data['vocabulary']['cases']);
         foreach (self::$data['vocabulary']['cases'] as $i => $case) {
             [$path, $call] = $calls[$case['call']];
-            $stub = new Stub([$path => Stub::ok($raw->vocabulary->cases[$i]->answer)]);
-            $value = $call(new Client(new Options(apiKey: 'test-key', httpClient: $stub->client)));
+            $target = $case['target'] ?? '';
+            $stub = new Stub([$path ?? "/{$target}" => Stub::ok($raw->vocabulary->cases[$i]->answer)]);
+            $value = $call(new Client(new Options(apiKey: 'test-key', httpClient: $stub->client)), $target);
             foreach ($case['expect'] as $wirePath => $want) {
                 $got = $value;
                 foreach (explode('.', $wirePath) as $step) {

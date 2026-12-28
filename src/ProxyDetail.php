@@ -9,10 +9,12 @@ use VPNDetection\Internal\Model\ProxyDetail as WireProxyDetail;
 
 /**
  * The shared detail shape for the residential, datacenter and mobile proxy
- * families, measured over a rolling 90 day window.
+ * families, measured over a rolling 90 day window. Where `match` is `block`, the
+ * detail describes the address's IPv6 /64 over 7 days instead.
  *
- * Every property is populated when the object is populated; the whole object is
- * EMPTY when its flag is false.
+ * Every property is populated when the object is populated, `match` on the
+ * residential and mobile proxy details alone; the whole object is EMPTY when its
+ * flag is false.
  */
 final class ProxyDetail
 {
@@ -38,6 +40,13 @@ final class ProxyDetail
          * where the catalog names none or the address is unattributed.
          */
         public readonly ?string $providerName = null,
+        /**
+         * How the address matched: `address`, this address itself, or `block`, another address
+         * in the same home's or phone's IPv6 /64 in the last 7 days, whose days the other
+         * properties then describe. On `resproxy` and `mobproxy` only: `dcproxy` never carries
+         * it, so there it reads null. A value the API adds later is handed back as served.
+         */
+        public readonly ?string $match = null,
     ) {
     }
 
@@ -46,7 +55,7 @@ final class ProxyDetail
     {
         return $this->provider === null && $this->firstSeen === null && $this->lastSeen === null
             && $this->hits === null && $this->hitsDaysPct === null && $this->providersNum === null
-            && $this->providerName === null;
+            && $this->providerName === null && $this->match === null;
     }
 
     /** @internal */
@@ -60,6 +69,7 @@ final class ProxyDetail
             hitsDaysPct: $w->getHitsDaysPct(),
             providersNum: $w->getProvidersNum(),
             providerName: $w->getProviderName(),
+            match: $w->getMatch(),
         );
     }
 }

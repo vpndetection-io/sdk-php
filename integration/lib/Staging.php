@@ -40,9 +40,9 @@ final class Staging
         'relay' => ['required' => self::CLASS_KEYS, 'optional' => []],
         'tor' => ['required' => self::CLASS_KEYS, 'optional' => []],
         'cdn' => ['required' => self::CLASS_KEYS, 'optional' => []],
-        'resproxy' => ['required' => self::PROXY_KEYS, 'optional' => []],
+        'resproxy' => ['required' => self::PROXY_KEYS, 'optional' => ['match']],
         'dcproxy' => ['required' => self::PROXY_KEYS, 'optional' => []],
-        'mobproxy' => ['required' => self::PROXY_KEYS, 'optional' => []],
+        'mobproxy' => ['required' => self::PROXY_KEYS, 'optional' => ['match']],
         'ispproxy' => [
             'required' => ['provider', 'provider_name', 'first_seen', 'last_seen', 'confidence'],
             'optional' => [],

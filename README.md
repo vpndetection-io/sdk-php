@@ -56,6 +56,8 @@ echo decide($sender), PHP_EOL;
 
 All of this works with a free key, which also tells you the country and the network. For the name of the VPN, or the flags about proxies and servers, you need [a paid plan that answers them](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php).
 
+A residential or mobile proxy answer can be about a neighbor. `$result->resproxy->match` (`mobproxy` has it too) reads `address` when the visitor's own address was in the proxy network, and `block` when, on IPv6, another address of the same home's or phone's /64 was in it in the last 7 days.
+
 ## What changes under PHP-FPM
 
 **Your key.** PHP-FPM starts its workers with an empty environment, so `getenv()` finds nothing of what you exported on the server, and no error says so. The sign is in the console, under **API** > **Keys**, where the key's **Last used** stands still while people write to you. Put the key in the pool's configuration, often a file called `www.conf`, and reload. (In the official Docker images the environment gets through by itself.)
