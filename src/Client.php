@@ -47,6 +47,10 @@ final class Client
 
     /** The most addresses POST /batch takes in one call; a larger batch is sent in chunks of this size. */
     private const BATCH_MAX = 1000;
+    /** The longest body POST /batch reads: a longer one is refused whole, with a 413. */
+    private const BATCH_MAX_BYTES = 3 * 1024 * 1024;
+    /** A batch's body before any address is in it. */
+    private const BATCH_ENVELOPE = '{"ips":[],"user_agents":{}}';
 
     private readonly LookupApi $lookupApi;
     private readonly WireEntitlementApi $entitlementApi;
@@ -259,7 +263,8 @@ final class Client
      * Classify many addresses in as few requests as possible.
      *
      * Bogons are answered locally and cached answers are reused; everything else
-     * goes to the batch endpoint in chunks of up to 1000 addresses, with at most
+     * goes to the batch endpoint in chunks of up to 1000 addresses and 3 MB of
+     * body, so an over-long line never fails the others, with at most
      * `concurrency` chunks in flight. Keyed by address rather than positional, so
      * duplicates in the input collapse to a single entry and the caller never has
      * to line two lists up. An address that fails carries its error as its value,
@@ -350,7 +355,7 @@ final class Client
         // chunk in flight regardless of the limit.
         $chunks = (function () use ($rounds, $options): iterable {
             foreach ($rounds as $pending) {
-                foreach (array_chunk($pending, self::BATCH_MAX) as $chunk) {
+                foreach (self::chunks($pending) as $chunk) {
                     yield $this->lookupChunkAsync($chunk, $options);
                 }
             }
@@ -380,6 +385,46 @@ final class Client
             $ordered[$ip] = $answer->capReached === true ? Errors::capped($answer) : $answer;
         }
         return $ordered;
+    }
+
+    /**
+     * The requests one round is sent in, each of at most BATCH_MAX addresses and a body the API reads.
+     * An address too long to fit is sent alone, and the API's 413 is its error. Measured address by
+     * address, so very long ones are never encoded together.
+     *
+     * @param list<array{0: string, 1: string}> $pending Each address with its user agent, '' for none.
+     * @return list<list<array{0: string, 1: string}>>
+     */
+    private static function chunks(array $pending): array
+    {
+        $chunks = [];
+        $chunk = [];
+        $bytes = strlen(self::BATCH_ENVELOPE);
+        foreach ($pending as [$ip, $agent]) {
+            // Its text and a comma in `ips`, and the text again beside its agent in `user_agents`.
+            $size = self::jsonBytes($ip) + 1
+                + ($agent === '' ? 0 : self::jsonBytes($ip) + self::jsonBytes($agent) + 2);
+            if (count($chunk) === self::BATCH_MAX || ($chunk !== [] && $bytes + $size > self::BATCH_MAX_BYTES)) {
+                $chunks[] = $chunk;
+                $chunk = [];
+                $bytes = strlen(self::BATCH_ENVELOPE);
+            }
+            $chunk[] = [$ip, $agent];
+            $bytes += $size;
+        }
+        if ($chunk !== []) {
+            $chunks[] = $chunk;
+        }
+        return $chunks;
+    }
+
+    // What a string takes in the body, escaped as the generated request escapes it. One longer than
+    // any body is not encoded at all.
+    private static function jsonBytes(string $text): int
+    {
+        return strlen($text) > self::BATCH_MAX_BYTES
+            ? strlen($text)
+            : strlen((string) json_encode($text, JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     /**

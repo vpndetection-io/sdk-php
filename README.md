@@ -130,7 +130,7 @@ foreach ($client->lookupBatch($recorded, ['timeout' => 30, 'retries' => 2]) as $
 n/a: bad_request
 ```
 
-**An address that fails has its exception as its value**, so read no flag before the `instanceof`. The rest of the list is answered all the same, and an address listed twice is one entry. You can pass any iterable of strings, such as `array_column($rows, 'address')`, though a `null` among them stops the call before anything is sent. A thousand addresses make one request, and eight requests go out together. A free key is refused a batch of two or more, with `BadRequest` and status 402 for each address, so loop over `lookup` there.
+**An address that fails has its exception as its value**, so read no flag before the `instanceof`. The rest of the list is answered all the same, and an address listed twice is one entry. You can pass any iterable of strings, such as `array_column($rows, 'address')`, though a `null` among them stops the call before anything is sent. A request holds up to a thousand addresses and 3 MB, so very long lines are spread over more of them, and eight requests go out together. A free key is refused a batch of two or more, with `BadRequest` and status 402 for each address, so loop over `lookup` there.
 
 ## Is it really Googlebot?
 
