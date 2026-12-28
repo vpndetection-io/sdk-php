@@ -1010,6 +1010,52 @@ final class ClientTest extends TestCase
         self::assertSame(7.5, $stub->options[0][RequestOptions::CONNECT_TIMEOUT]);
     }
 
+    // A transfer can be started from a whole http or https URL alone, and the link authorizes itself,
+    // so the error for any other never says it.
+    public function testARedirectToNoWholeUrlIsTheSameFaultAndIsNeverSaid(): void
+    {
+        foreach ([
+            '/dl/x?sig=s1gnature',
+            '//storage.example.test/x?sig=s1gnature',
+            'x?sig=s1gnature',
+            'storage.example.test:443/x?sig=s1gnature',
+            'https:/x?sig=s1gnature',
+            'https:x?sig=s1gnature',
+            'https:///x?sig=s1gnature',
+            'https://u@/x?sig=s1gnature',
+            'https://storage.example.test:99999/x?sig=s1gnature',
+            'ftp://storage.example.test/x?sig=s1gnature',
+        ] as $link) {
+            $stub = new Stub(['/api/v1/database/download' => ['status' => 302, 'headers' => ['Location' => $link]]]);
+            $database = (new Client(new Options(apiKey: 'k', retries: 2, httpClient: $stub->client)))->database;
+
+            foreach ([
+                'downloadUrl' => static fn () => $database->downloadUrl('bogon_ip_v1', 'mmdb'),
+                'downloadBytes' => static fn () => $database->downloadBytes('bogon_ip_v1', 'mmdb'),
+            ] as $name => $call) {
+                $stub->calls = [];
+                try {
+                    $call();
+                    self::fail("{$name} took {$link}");
+                } catch (VPNDetectionException $e) {
+                    self::assertSame([ErrorKind::ServerError, 302], [$e->kind, $e->status], "{$name}: {$link}");
+                    self::assertStringNotContainsString('s1gnature', (string) $e, "{$name}: {$link}");
+                }
+                self::assertSame(array_fill(0, 3, '/api/v1/database/download'), $stub->calls, "{$name}: {$link}");
+            }
+        }
+    }
+
+    public function testAWholeUrlOfAnySpellingIsHandedBack(): void
+    {
+        foreach (['http://h', 'HTTPS://Storage.example.test/x?a=1', 'https://u:p@[::1]:9000/x'] as $link) {
+            $stub = new Stub(['/api/v1/database/download' => ['status' => 302, 'headers' => ['Location' => $link]]]);
+            $client = new Client(new Options(apiKey: 'k', httpClient: $stub->client));
+
+            self::assertSame($link, $client->database->downloadUrl('bogon_ip_v1', 'mmdb'));
+        }
+    }
+
     public function testATransferIsExemptFromTheWholeRequestTimeout(): void
     {
         $stub = new Stub([

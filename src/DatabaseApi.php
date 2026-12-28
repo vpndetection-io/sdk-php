@@ -127,7 +127,7 @@ final class DatabaseApi
             $this->api->downloadDatabaseRequest($id, self::format($format), $build),
             static function (ResponseInterface $r): string {
                 $location = $r->getHeaderLine('Location');
-                if ($r->getStatusCode() === 302 && $location !== '') {
+                if ($r->getStatusCode() === 302 && self::isWholeUrl($location)) {
                     return $location;
                 }
                 throw new VPNDetectionException(
@@ -206,6 +206,15 @@ final class DatabaseApi
         }
         self::assertWholeTransfer($response, strlen($bytes));
         return $bytes;
+    }
+
+    // A link a transfer can start from: `/dl/x`, `//host/x` and `x` are not. Read with parse_url,
+    // since Guzzle's Uri gives an http URL with no host the host `localhost`.
+    private static function isWholeUrl(#[\SensitiveParameter] string $link): bool
+    {
+        $parts = parse_url($link);
+        return is_array($parts) && in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            && ($parts['host'] ?? '') !== '';
     }
 
     // Refused here with nothing sent: the generated enum raised a `ValueError` naming itself.
