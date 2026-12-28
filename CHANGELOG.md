@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.5.0 - 2026-12-28
+
+### Features
+
+- Read a proxy's match: this address, or one in its home's IPv6 /64 ([`a3f349e`](https://github.com/vpndetection-io/sdk-php/commit/a3f349e0b6459b045face85ca948e2c3dda8ef2f))
+
+### Fixes
+
+- Keep very long batch lines from failing the addresses sent with them ([`98f9bea`](https://github.com/vpndetection-io/sdk-php/commit/98f9beaf2b1f04987317e8e1d52e35e53ea3c9cb))
+- Refuse a download redirect that is no whole http or https URL ([`293c16f`](https://github.com/vpndetection-io/sdk-php/commit/293c16febfdba9c389fc2df2e4ecf49d77278005))
+- Refuse a base URL whose host every request would fail on ([`753ab0e`](https://github.com/vpndetection-io/sdk-php/commit/753ab0e547b44725493f5f5f9fc9e4a8de84ccb2))
+- Refuse a base URL with an @ after its host ([`2f63fda`](https://github.com/vpndetection-io/sdk-php/commit/2f63fda7ee6e023d1b55b4f756e785bebb329beb))
+- Middleware: recognize five more crawlers ([`f0ea2e5`](https://github.com/vpndetection-io/sdk-php/commit/f0ea2e52e14aaead3d9226a01910796be7d60017))
+
 ## 5.4.3 - 2026-12-27
 
 ### Fixes
