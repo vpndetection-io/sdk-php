@@ -133,6 +133,14 @@ final class Client
         if (!$usable) {
             throw new InvalidArgumentException('baseUrl is not an http or https URL with a host');
         }
+        // A password pasted with its `/`, `?` or `#` unencoded ends the host early, so the rest of it
+        // would be sent as a path to another host and printed in errors.
+        if (preg_match('~\A(?:[a-z][a-z0-9+.-]*:)?//[^/?#]*+[/?#].*@~is', $baseUrl) === 1) {
+            throw new InvalidArgumentException(
+                'baseUrl has an "@" after its host: write an "@" in the path as %40, '
+                . 'and a "/", "?" or "#" in a password as %2F, %3F or %23',
+            );
+        }
         return $baseUrl;
     }
 

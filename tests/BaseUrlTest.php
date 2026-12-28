@@ -117,6 +117,47 @@ final class BaseUrlTest extends TestCase
         $this->expectNotToPerformAssertions();
     }
 
+    // `https://user:12/secret@host` reads as the host `user` with a path, so it was taken: the rest of
+    // the password went to that host and was printed in errors.
+    public function testAnAtSignPastTheHostIsRefusedAndTheUrlNeverSaid(): void
+    {
+        foreach ([
+            'https://user:12/s3cret@gateway.example.test',
+            'https://user:12?s3cret@gateway.example.test',
+            'https://user:12#s3cret@gateway.example.test',
+            'HTTPS://user:12/s3cret@gateway.example.test/',
+            '//user:12/s3cret@gateway.example.test',
+            'https://gateway.example.test/s3cret@x',
+        ] as $baseUrl) {
+            foreach ([
+                'client' => static fn () => new Client(new Options(baseUrl: $baseUrl)),
+                'own HTTP client' => static fn () => new Client(new Options(
+                    baseUrl: $baseUrl,
+                    httpClient: (new Stub())->client,
+                )),
+                'middleware core' => static fn () => new Core(
+                    new MwOptions(apiKey: 'k', baseUrl: $baseUrl),
+                    static fn (): string => '9.9.9.9',
+                ),
+            ] as $name => $build) {
+                try {
+                    $build();
+                    self::fail("{$name} took {$baseUrl}");
+                } catch (InvalidArgumentException $e) {
+                    self::assertStringStartsWith('baseUrl has an "@" after its host', $e->getMessage());
+                    self::assertStringNotContainsString('s3cret', $e->getMessage());
+                }
+            }
+        }
+        foreach ([
+            'https://user:p%2Fw@gateway.example.test/prefix',
+            'https://user:pa@ss@gateway.example.test',
+            'https://gateway.example.test/%40scope',
+        ] as $baseUrl) {
+            new Client(new Options(baseUrl: $baseUrl));
+        }
+    }
+
     // A caller's own HTTP client may resolve a relative one, so only one that is no URL is refused.
     public function testACallersOwnHttpClientMayResolveARelativeBaseUrl(): void
     {
