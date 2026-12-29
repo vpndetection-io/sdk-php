@@ -161,6 +161,45 @@ final class BaseUrlTest extends TestCase
         }
     }
 
+    // `https://alice:123/456@host` is the host `alice`, port 123, and the key would go there.
+    public function testTheSharedCasesOfALoginThatEndsTheHostEarly(): void
+    {
+        /** @var array{refused: list<string>, accepted: list<string>} $corpus */
+        $corpus = json_decode(
+            (string) file_get_contents(__DIR__ . '/../testdata/testdata.json'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        )['baseUrlLogin'];
+        $stub = new Stub();
+        foreach ($corpus['refused'] as $baseUrl) {
+            foreach ([
+                'client' => static fn () => new Client(new Options(apiKey: 'k', baseUrl: $baseUrl)),
+                'own HTTP client' => static fn () => new Client(
+                    new Options(apiKey: 'k', baseUrl: $baseUrl, httpClient: $stub->client),
+                ),
+                'middleware core' => static fn () => new Core(
+                    new MwOptions(apiKey: 'k', baseUrl: $baseUrl),
+                    static fn (): string => '9.9.9.9',
+                ),
+            ] as $name => $build) {
+                try {
+                    $build();
+                    self::fail("{$name} took {$baseUrl}");
+                } catch (InvalidArgumentException $e) {
+                    foreach (['alice', '123', '456', 'vpndetection.io'] as $part) {
+                        self::assertStringNotContainsString($part, $e->getMessage(), "{$name} {$baseUrl}");
+                    }
+                }
+            }
+        }
+        self::assertSame([], $stub->calls);
+
+        foreach ($corpus['accepted'] as $baseUrl) {
+            new Client(new Options(baseUrl: $baseUrl));
+        }
+    }
+
     // A caller's own HTTP client may resolve a relative one, so only one that is no URL is refused.
     public function testACallersOwnHttpClientMayResolveARelativeBaseUrl(): void
     {
