@@ -11,6 +11,7 @@ use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\Each;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\Utils;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use Psr\Http\Message\RequestInterface;
@@ -308,6 +309,9 @@ final class Client
      * of the request you are deciding on, as `lookup` takes one; an address
      * without one, or with an empty one, is looked up plainly.
      *
+     * PHP keys a whole number's text, such as `0`, as an integer: `$answers['0']` reads it, and
+     * `(string) $key` gives the text back where the keys are walked.
+     *
      * An entry that is not a string is an `InvalidArgumentException`, before anything is looked up or sent.
      *
      * @param iterable<string> $ips
@@ -470,14 +474,20 @@ final class Client
     private function lookupChunkAsync(array $chunk, array $options): PromiseInterface
     {
         $ips = array_column($chunk, 0);
-        $body = ['ips' => $ips];
+        $agents = [];
         foreach ($chunk as [$ip, $agent]) {
             if ($agent !== '') {
                 // A visitor's agent may not be UTF-8: its bad bytes are replaced rather than losing the batch.
-                $body['user_agents'][$ip] = json_decode((string) json_encode($agent, JSON_INVALID_UTF8_SUBSTITUTE));
+                $agents[$ip] = json_decode((string) json_encode($agent, JSON_INVALID_UTF8_SUBSTITUTE));
             }
         }
-        $request = $this->lookupApi->lookupBatchRequest(new BatchLookupRequest($body));
+        $request = $this->lookupApi->lookupBatchRequest(new BatchLookupRequest(['ips' => $ips]));
+        if ($agents !== []) {
+            // An object by force: the lines `0`, `1` and on are integer keys, which encode as a list.
+            // The generated model takes an array alone, so the body is written here.
+            $body = ['ips' => $ips, 'user_agents' => (object) $agents];
+            $request = $request->withBody(Utils::streamFor(json_encode($body, JSON_THROW_ON_ERROR)));
+        }
         return $this->transport->sendAsync(
             $request, $options['retries'] ?? null, CallOptions::timeout($options),
             read: static function (ResponseInterface $r) use ($chunk, $ips): array {
