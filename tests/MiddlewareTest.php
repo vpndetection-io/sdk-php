@@ -981,6 +981,85 @@ final class MiddlewareTest extends TestCase
         self::assertSame('10.0.0.1', ($selectors->xff())(new Req([], '10.0.0.1')));
     }
 
+    /** A proxy may write a visitor's address with its port, whichever selector reads it. */
+    public function testAnAddressWrittenWithItsPortIsReadWithoutIt(): void
+    {
+        $section = self::corpus()['forwardedPort'];
+        /** @var array<mixed> $condition */
+        $condition = self::toIdiom($section['condition']);
+        $selectors = self::selectors();
+        foreach ($section['cases'] as $case) {
+            ['address' => $address, 'asked' => $asked] = $case;
+            foreach ([
+                'default' => [$selectors->default(), new Req([], $address)],
+                'header' => [$selectors->header('X-Client-Address'), new Req(['x-client-address' => $address])],
+                'xff' => [$selectors->xff(), new Req(['x-forwarded-for' => "{$address}, 10.0.0.1"])],
+                'a selector of its own' => [static fn (Req $r): string => " {$address} ", new Req()],
+            ] as $name => [$selector, $request]) {
+                $why = "{$case['name']}, {$name}";
+                $stub = new Stub(Stub::lookups([$asked => Stub::ok(['ip' => $asked, 'is_vpn' => true])]));
+                $core = new Core(new MwOptions(
+                    client: self::client($stub),
+                    ipSelector: $selector,
+                    blockCondition: $condition,
+                ), $selectors->default());
+
+                $lookup = $core->evaluate($request);
+
+                self::assertSame($section['expect']['blocked'], $lookup?->blocked, $why);
+                self::assertCount($section['expect']['requests'], $stub->calls, $why);
+                self::assertSame("/{$asked}", $stub->calls[0], $why);
+                self::assertSame($asked, $lookup?->ip, $why);
+            }
+        }
+
+        $private = $section['private'];
+        $stub = new Stub();
+        $warnings = [];
+        $core = self::core(new MwOptions(
+            client: self::client($stub),
+            blockCondition: $condition,
+            onWarn: function (string $m) use (&$warnings): void {
+                $warnings[] = $m;
+            },
+        ));
+        $lookup = $core->evaluate(new Req([], $private['address']));
+
+        self::assertSame($private['names'], $lookup?->ip);
+        self::assertCount($private['requests'], $stub->calls);
+        self::assertCount($private['warnings'], $warnings);
+        self::assertStringContainsString("as {$private['names']}, which is not a public address", $warnings[0]);
+    }
+
+    public function testAnythingElseARequestCarriesIsReadAsItStands(): void
+    {
+        $stub = new Stub();
+        foreach ([
+            '45.83.91.1:',
+            '45.83.91.1:123456',
+            '45.83.91.1:http',
+            "45.83.91.1:\u{0661}",
+            '999.1.1.1:80',
+            '[45.83.91.1]:80',
+            '[2001:4860:4860::8888]:',
+            '[example.com]:443',
+            'example.com:443',
+            '45.83.91.1:' . str_repeat('1', 1_000_000),
+            '[' . str_repeat(':', 1_000_000) . ']',
+        ] as $address) {
+            $lookup = self::core(new MwOptions(client: self::client($stub)))->evaluate(new Req([], $address));
+
+            $why = substr($address, 0, 40);
+            self::assertSame($address, $lookup?->ip, $why);
+            self::assertSame(ErrorKind::BadRequest, $lookup?->error?->kind, $why);
+        }
+        self::assertSame([], $stub->calls);
+
+        // Only a proxy writes a port, so the client itself still refuses one.
+        $this->expectException(VPNDetectionException::class);
+        self::client($stub)->lookup('45.83.91.1:51234');
+    }
+
     public function testAnUnresolvableAddressWarnsAndDoesNotBlock(): void
     {
         $warnings = [];
