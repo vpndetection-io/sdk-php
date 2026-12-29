@@ -2,6 +2,15 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.5.1 - 2026-12-29
+
+### Fixes
+
+- Middleware: read a client address written with its port ([`33fb150`](https://github.com/vpndetection-io/sdk-php/commit/33fb150552396c1b2e7b5f605f6a9dfe5aebf1da))
+- Send a batch's user agents as an object when a line is a whole number ([`d0ae723`](https://github.com/vpndetection-io/sdk-php/commit/d0ae723fab92ffcb3826c9281f7636bb90fe6241))
+- Options written as JSON show neither the API key nor a base URL's login ([`d6a6e50`](https://github.com/vpndetection-io/sdk-php/commit/d6a6e50fe62b86272571d3840e5635e9f592ae9f))
+- Middleware: recognize three more crawlers ([`68065e3`](https://github.com/vpndetection-io/sdk-php/commit/68065e3ea13333f64a28fa0c13588e7b855dfc29))
+
 ## 5.5.0 - 2026-12-28
 
 ### Features
