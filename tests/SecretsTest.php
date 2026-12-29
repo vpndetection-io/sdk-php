@@ -62,16 +62,17 @@ final class SecretsTest extends TestCase
                 '(array)' => print_r((array) $value, true),
             ]);
         }
-        // The options hold both as the public properties the app set, which only a dump can leave out.
-        self::assertHidden('options', self::dumps($options));
+        // The options hold both as the public properties the app set, which only a dump and JSON leave out.
+        self::assertHidden('options', self::dumps($options) + ['json' => self::json($options)]);
     }
 
     public function testADumpOfOptionsShowsNoPasswordPastedUnencoded(): void
     {
         foreach (['/', '?', '#'] as $character) {
             $baseUrl = "https://user:pa{$character}l0gin-secret@gateway.example.test";
-            self::assertHidden($character, self::dumps(new Options(baseUrl: $baseUrl))
-                + self::dumps(new MwOptions(baseUrl: $baseUrl)));
+            foreach ([new Options(baseUrl: $baseUrl), new MwOptions(apiKey: 'k3y-secret', baseUrl: $baseUrl)] as $o) {
+                self::assertHidden($character, self::dumps($o) + ['json' => self::json($o)]);
+            }
         }
     }
 
@@ -209,6 +210,11 @@ final class SecretsTest extends TestCase
             return $e;
         }
         self::fail('the call did not fail');
+    }
+
+    private static function json(object $value): string
+    {
+        return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     }
 
     /** @return array<string, string> */

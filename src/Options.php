@@ -6,13 +6,14 @@ namespace VPNDetection;
 
 use GuzzleHttp\ClientInterface;
 use InvalidArgumentException;
+use JsonSerializable;
 use Psr\SimpleCache\CacheInterface;
 
 /**
  * How a client behaves. Build one with named arguments and pass only what you
  * want to change: `new Options(apiKey: $key, concurrency: 32)`.
  */
-final class Options
+final class Options implements JsonSerializable
 {
     /** The longest TTL, in seconds, a store can be told: well inside the ~9.2e18 an int holds. */
     private const TTL_CEILING = 9e15;
@@ -110,5 +111,15 @@ final class Options
             'apiKey' => $this->apiKey === null ? null : '(hidden)',
             'baseUrl' => Errors::shownBase($this->baseUrl),
         ]);
+    }
+
+    /**
+     * What `json_encode` writes, a log's context included: the same as a dump.
+     *
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }

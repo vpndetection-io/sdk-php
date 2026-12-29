@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace VPNDetection\Middleware;
 
+use JsonSerializable;
 use Psr\SimpleCache\CacheInterface;
 use VPNDetection\Errors;
 use VPNDetection\Client;
@@ -14,7 +15,7 @@ use VPNDetection\Client;
  * Everything is optional, though a server almost certainly wants an `apiKey`: create a free one
  * in the console.
  */
-final class Options
+final class Options implements JsonSerializable
 {
     public function __construct(
         /**
@@ -119,5 +120,15 @@ final class Options
             'apiKey' => $this->apiKey === null ? null : '(hidden)',
             'baseUrl' => $this->baseUrl === null ? null : Errors::shownBase($this->baseUrl),
         ]);
+    }
+
+    /**
+     * What `json_encode` writes, a log's context included: the same as a dump.
+     *
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return $this->__debugInfo();
     }
 }
