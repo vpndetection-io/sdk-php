@@ -11,6 +11,7 @@ use RuntimeException;
 /**
  * A PSR-16 store in memory, standing in for a framework's cache, that records the
  * TTL of every write and can be made to fail as a store across the network does.
+ * Its parameters are `mixed`: psr/simple-cache 1 types none, and may not be narrowed.
  */
 final class ArrayStore implements CacheInterface
 {
@@ -30,14 +31,14 @@ final class ArrayStore implements CacheInterface
     /** Whether a write answers false, as a store that did not keep the value does. */
     public bool $refusing = false;
 
-    public function get(string $key, mixed $default = null): mixed
+    public function get(mixed $key, mixed $default = null): mixed
     {
         $this->fail();
         $this->reads++;
         return $this->values[$key] ?? $default;
     }
 
-    public function set(string $key, mixed $value, null|int|DateInterval $ttl = null): bool
+    public function set(mixed $key, mixed $value, mixed $ttl = null): bool
     {
         $this->fail();
         if ($this->refusing) {
@@ -49,7 +50,7 @@ final class ArrayStore implements CacheInterface
         return true;
     }
 
-    public function delete(string $key): bool
+    public function delete(mixed $key): bool
     {
         unset($this->values[$key]);
         return true;
@@ -61,7 +62,7 @@ final class ArrayStore implements CacheInterface
         return true;
     }
 
-    public function getMultiple(iterable $keys, mixed $default = null): iterable
+    public function getMultiple(mixed $keys, mixed $default = null): iterable
     {
         $this->fail();
         $this->reads++;
@@ -72,7 +73,7 @@ final class ArrayStore implements CacheInterface
         return $out;
     }
 
-    public function setMultiple(iterable $values, null|int|DateInterval $ttl = null): bool
+    public function setMultiple(mixed $values, mixed $ttl = null): bool
     {
         $this->fail();
         foreach ($values as $key => $value) {
@@ -82,7 +83,7 @@ final class ArrayStore implements CacheInterface
         return true;
     }
 
-    public function deleteMultiple(iterable $keys): bool
+    public function deleteMultiple(mixed $keys): bool
     {
         foreach ($keys as $key) {
             unset($this->values[$key]);
@@ -90,7 +91,7 @@ final class ArrayStore implements CacheInterface
         return true;
     }
 
-    public function has(string $key): bool
+    public function has(mixed $key): bool
     {
         return array_key_exists($key, $this->values);
     }
