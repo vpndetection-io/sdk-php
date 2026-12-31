@@ -6,6 +6,10 @@ namespace VPNDetection\Tests;
 
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\ConnectTimeoutException;
+use GuzzleHttp\Exception\NetworkException;
+use GuzzleHttp\Exception\NetworkTimeoutException;
+use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -180,23 +184,37 @@ final class SecretsTest extends TestCase
 
     public function testAConnectionFailuresCauseKeepsItsClassAndCurlsErrorNumber(): void
     {
-        // Guzzle 8 names a timed-out connect by class, and Guzzle 7 by curl's error number.
-        $class = class_exists(\GuzzleHttp\Exception\ConnectTimeoutException::class)
-            ? \GuzzleHttp\Exception\ConnectTimeoutException::class
-            : ConnectException::class;
-        $handler = static fn (RequestInterface $request): PromiseInterface => Create::rejectionFor(
-            new $class('cURL error 28: timed out', $request, null, ['errno' => 28, 'url' => 's1gnature']),
-        );
-        $client = new Client(new Options(
-            retries: 0,
-            httpClient: new GuzzleClient(['handler' => HandlerStack::create($handler)]),
-        ));
+        $context = ['errno' => 28, 'url' => 's1gnature'];
+        // Guzzle 8 names a failure by class. Guzzle 7 names it by curl's number, on one of two classes.
+        $classes = class_exists(NetworkException::class) ? [
+            ConnectException::class,
+            ConnectTimeoutException::class,
+            NetworkException::class,
+            NetworkTimeoutException::class,
+        ] : [ConnectException::class, RequestException::class];
+        foreach ($classes as $class) {
+            $handler = static function (RequestInterface $request) use ($class, $context): PromiseInterface {
+                $message = 'cURL error 28: timed out for ' . $request->getUri();
+                return Create::rejectionFor($class === RequestException::class
+                    ? new $class($message, $request, null, null, $context)
+                    : new $class($message, $request, null, $context));
+            };
+            $client = new Client(new Options(
+                apiKey: 'k3y-secret',
+                baseUrl: 'https://user:l0gin-secret@gateway.example.test',
+                retries: 0,
+                httpClient: new GuzzleClient(['handler' => HandlerStack::create($handler)]),
+            ));
 
-        $cause = self::failure(static fn () => $client->lookup('9.9.9.9'))->getPrevious();
+            $e = self::failure(static fn () => $client->lookup('9.9.9.9'));
 
-        self::assertSame($class, $cause::class);
-        if (method_exists($cause, 'getHandlerContext')) {
-            self::assertSame(['errno' => 28], $cause->getHandlerContext());
+            $cause = $e->getPrevious();
+            self::assertSame($class, $cause === null ? null : $cause::class);
+            self::assertSame([], $cause->getRequest()->getHeader('Authorization'), $class);
+            if (method_exists($cause, 'getHandlerContext')) {
+                self::assertSame(['errno' => 28], $cause->getHandlerContext());
+            }
+            self::assertHidden($class, self::dumps($e) + ['(string)' => (string) $e]);
         }
     }
 
