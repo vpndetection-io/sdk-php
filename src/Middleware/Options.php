@@ -17,6 +17,9 @@ use VPNDetection\Client;
  */
 final class Options implements JsonSerializable
 {
+    public readonly float $timeout;
+    public readonly int $retries;
+
     public function __construct(
         /**
          * An existing client to use. Prefer this if you already hold one: two clients
@@ -34,12 +37,12 @@ final class Options implements JsonSerializable
         #[\SensitiveParameter]
         public readonly ?string $baseUrl = null,
         /**
-         * Seconds a lookup may hold the request. Defaults to 2.5, a much tighter bound
+         * Seconds a lookup may hold the request. Null is the default, 2.5, a much tighter bound
          * than the client's own 30. Ignored when `client` is given.
          */
-        public readonly float $timeout = 2.5,
-        /** Retry attempts for a transient failure. Defaults to 0, unlike the client's 2. */
-        public readonly int $retries = 0,
+        ?float $timeout = null,
+        /** Retry attempts for a transient failure. Null is the default, 0, unlike the client's 2. */
+        ?int $retries = null,
         /** @var null|callable(mixed): ?string How the client address is decided. */
         public readonly mixed $ipSelector = null,
         /**
@@ -107,6 +110,8 @@ final class Options implements JsonSerializable
          */
         public readonly mixed $onError = null,
     ) {
+        $this->timeout = $timeout ?? 2.5;
+        $this->retries = $retries ?? 0;
     }
 
     /**

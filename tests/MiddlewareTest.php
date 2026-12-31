@@ -174,6 +174,17 @@ final class MiddlewareTest extends TestCase
         self::core(new MwOptions(blockCondition: $condition));
     }
 
+    public function testATimeoutOrRetryCountOfNullIsTheDefault(): void
+    {
+        $options = new MwOptions(apiKey: 'k', timeout: null, retries: null);
+
+        self::assertSame([2.5, 0], [$options->timeout, $options->retries]);
+        self::assertSame(2.5, json_decode((string) json_encode($options), true)['timeout']);
+        self::core($options);
+        $set = new MwOptions(timeout: 1.5, retries: 3);
+        self::assertSame([1.5, 3], [$set->timeout, $set->retries]);
+    }
+
     /** @return array<string, array{0: array<mixed>, 1: string}> A condition, and the path its refusal names. */
     public static function unusableBounds(): array
     {
