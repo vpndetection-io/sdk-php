@@ -8957,6 +8957,110 @@
         }
       },
       {
+        "name": "any-of-false-entry-is-ignored",
+        "why": "A false entry of a list names nothing, as a false member does. Compared with the answer it matched every visitor who is not on Tor.",
+        "body": {
+          "ip": "45.83.91.1",
+          "is_vpn": true,
+          "is_hosting": true,
+          "is_relay": false,
+          "is_tor": false,
+          "is_cdn": false,
+          "is_resproxy": true,
+          "is_dcproxy": false,
+          "is_mobproxy": false,
+          "is_ispproxy": false,
+          "vpn": {
+            "provider": "nordvpn",
+            "confidence": "high",
+            "last_seen": "2026-09-01"
+          },
+          "hosting": {
+            "provider": "ovh",
+            "confidence": "medium",
+            "last_seen": "2026-09-01"
+          },
+          "relay": {},
+          "tor": {},
+          "cdn": {},
+          "resproxy": {
+            "provider": "brightdata",
+            "first_seen": "2026-06-01",
+            "last_seen": "2026-09-01",
+            "hits": 7,
+            "hits_days_pct": 42,
+            "providers_num": 2
+          },
+          "dcproxy": {},
+          "mobproxy": {},
+          "ispproxy": {}
+        },
+        "condition": {
+          "is_tor": [
+            true,
+            false
+          ]
+        },
+        "expect": {
+          "blocked": false,
+          "missing": []
+        }
+      },
+      {
+        "name": "any-of-object-naming-nothing-is-ignored",
+        "why": "An object of a list whose members are all ignored names nothing. Matched, it held for every VPN whatever its provider.",
+        "body": {
+          "ip": "45.83.91.1",
+          "is_vpn": true,
+          "is_hosting": true,
+          "is_relay": false,
+          "is_tor": false,
+          "is_cdn": false,
+          "is_resproxy": true,
+          "is_dcproxy": false,
+          "is_mobproxy": false,
+          "is_ispproxy": false,
+          "vpn": {
+            "provider": "nordvpn",
+            "confidence": "high",
+            "last_seen": "2026-09-01"
+          },
+          "hosting": {
+            "provider": "ovh",
+            "confidence": "medium",
+            "last_seen": "2026-09-01"
+          },
+          "relay": {},
+          "tor": {},
+          "cdn": {},
+          "resproxy": {
+            "provider": "brightdata",
+            "first_seen": "2026-06-01",
+            "last_seen": "2026-09-01",
+            "hits": 7,
+            "hits_days_pct": 42,
+            "providers_num": 2
+          },
+          "dcproxy": {},
+          "mobproxy": {},
+          "ispproxy": {}
+        },
+        "condition": {
+          "vpn": [
+            {
+              "provider": false
+            },
+            {
+              "provider": "mullvad"
+            }
+          ]
+        },
+        "expect": {
+          "blocked": false,
+          "missing": []
+        }
+      },
+      {
         "name": "empty-detail-is-a-real-false",
         "why": "An empty detail object means the flag above it is false. That is a served answer, not a plan gap, so it must not be reported as missing.",
         "body": {
