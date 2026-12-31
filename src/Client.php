@@ -134,6 +134,14 @@ final class Client
         if (!$usable) {
             throw new InvalidArgumentException('baseUrl is not an http or https URL with a host');
         }
+        // A browser ends the host at a `\` and drops a tab or a line break, where Guzzle reads all before an
+        // `@` as a login: `https://api.example.test\@other.test` is the host other.test, and the key went there.
+        if (preg_match('~\A(?:(?:[a-z][a-z0-9+.-]*:)?//)?+[^/?#\\\\\x00-\x1F\x7F]*+[\\\\\x00-\x1F\x7F]~i', $baseUrl) === 1) {
+            throw new InvalidArgumentException(
+                'baseUrl has a backslash or a control character, such as a tab or a line break, before its path: '
+                . 'in a user name or password write a backslash as %5C',
+            );
+        }
         // A password pasted with its `/`, `?` or `#` unencoded ends the host early, so the rest of it
         // would be sent as a path to another host and printed in errors.
         // With no scheme too, as `user:12/secret@host`; the `?+` keeps the `//` from being read as a path.

@@ -161,6 +161,58 @@ final class BaseUrlTest extends TestCase
         }
     }
 
+    // `https://api.example.test\@other.test` is the host other.test to Guzzle, with all before the `@`
+    // a login, so the key went there. A tab or a line break before the `@` did the same.
+    public function testABackslashOrAControlCharacterBeforeThePathIsRefusedAndTheUrlNeverSaid(): void
+    {
+        $stub = new Stub();
+        foreach ([
+            'https://api.example.test\@other.test',
+            'https://api.example.test:8080\@other.test',
+            'api.example.test\@other.test:8080',
+            '//api.example.test\@other.test',
+            'https://user:s3c\ret@gateway.example.test',
+            'https://CORP\user:s3cret@gateway.example.test/prefix',
+            "https://api.example.test\t@other.test",
+            "https://api.example.test\n@other.test",
+            "https://api.example.test\r@other.test",
+            "https://api.example.test\x00@other.test",
+            "https://us\ter:s3c\nret@gateway.example.test",
+            "https://user:s3cret\x7F@gateway.example.test",
+        ] as $baseUrl) {
+            foreach ([
+                'client' => static fn () => new Client(new Options(apiKey: 'k', baseUrl: $baseUrl)),
+                'own HTTP client' => static fn () => new Client(
+                    new Options(apiKey: 'k', baseUrl: $baseUrl, httpClient: $stub->client),
+                ),
+                'middleware core' => static fn () => new Core(
+                    new MwOptions(apiKey: 'k', baseUrl: $baseUrl),
+                    static fn (): string => '9.9.9.9',
+                ),
+            ] as $name => $build) {
+                try {
+                    $build();
+                    self::fail("{$name} took " . json_encode($baseUrl));
+                } catch (InvalidArgumentException $e) {
+                    self::assertStringStartsWith('baseUrl has a backslash or a control character', $e->getMessage());
+                    foreach (['s3c', 'ret@', 'example.test', 'CORP'] as $part) {
+                        self::assertStringNotContainsString($part, $e->getMessage());
+                    }
+                    self::assertNull($e->getPrevious());
+                }
+            }
+        }
+        self::assertSame([], $stub->calls);
+
+        // Percent-encoded in a login, or anywhere past the host, neither moves the host.
+        foreach ([
+            'https://CORP%5Cuser:p%09w@gateway.example.test',
+            'https://gateway.example.test/pre\fix',
+        ] as $baseUrl) {
+            new Client(new Options(baseUrl: $baseUrl));
+        }
+    }
+
     // `https://alice:123/456@host` is the host `alice`, port 123, and the key would go there.
     public function testTheSharedCasesOfALoginThatEndsTheHostEarly(): void
     {
