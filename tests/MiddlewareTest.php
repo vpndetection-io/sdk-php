@@ -138,6 +138,21 @@ final class MiddlewareTest extends TestCase
         }
     }
 
+    public function testAnEntryOfAnAnyOfListThatNamesNothingIsIgnored(): void
+    {
+        $result = self::client(self::serving([
+            'ip' => self::PUBLIC_IP,
+            'is_vpn' => false,
+            'vpn' => ['provider' => 'nordvpn'],
+        ]))->lookup(self::PUBLIC_IP);
+
+        self::assertFalse(Condition::matches(['isVpn' => [true, false]], $result));
+        self::assertFalse(Condition::matches(['isRelay' => [true, null]], $result), 'an absent member');
+        self::assertFalse(Condition::matches(['vpn' => [['provider' => false], ['provider' => 'zzz']]], $result));
+        self::assertFalse(Condition::matches(['vpn' => ['provider' => [null, 'zzz']]], $result));
+        self::assertTrue(Condition::matches(['vpn' => ['provider' => [false, 'nordvpn']]], $result));
+    }
+
     /** @return array<string, array{0: array<mixed>, 1: string}> A condition, and the path its refusal names. */
     public static function unusableBounds(): array
     {

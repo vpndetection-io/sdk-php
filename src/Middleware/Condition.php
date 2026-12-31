@@ -263,6 +263,10 @@ final class Condition
             }
             if (array_is_list($want)) {
                 foreach ($want as $entry) {
+                    // One that names nothing is ignored, as a member is: `null` matched an absent member.
+                    if (self::constraintCount($entry) === 0) {
+                        continue;
+                    }
                     if (self::matchesValue($entry, $got, $root, $path)) {
                         return true;
                     }
