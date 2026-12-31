@@ -184,7 +184,7 @@ final class ClientTest extends TestCase
             '2147484' => 250,
             '9223372036854775' => 250,
             '9223372036854775807' => 250,
-            '99999999999999999999' => 250,
+            '009223372036854775807' => 250,
         ];
         foreach ($cases as $retryAfter => $delay) {
             $stub = new Stub(Stub::lookups([
@@ -300,7 +300,10 @@ final class ClientTest extends TestCase
      */
     public function testARetryAfterThatIsNeitherSecondsNorAnHttpDateIsASpentQuota(): void
     {
-        foreach (['-1', 'x', 'tomorrow', '+1 day', 'noon', 'next week', 'soon', '1e400'] as $retryAfter) {
+        $none = ['-1', 'x', 'tomorrow', '+1 day', 'noon', 'next week', 'soon', '1e400'];
+        // Nor is a count no int holds.
+        array_push($none, '9223372036854775808', '18446744073709551616', '99999999999999999999999');
+        foreach ($none as $retryAfter) {
             $refused = [
                 'status' => 429,
                 'headers' => ['Retry-After' => $retryAfter],
