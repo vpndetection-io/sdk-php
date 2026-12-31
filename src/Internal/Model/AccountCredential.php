@@ -324,16 +324,6 @@ class AccountCredential implements ModelInterface, ArrayAccess, JsonSerializable
         if (is_null($kind)) {
             throw new InvalidArgumentException('non-nullable kind cannot be null');
         }
-        $allowedValues = self::getKindAllowableValues();
-        if (!in_array($kind, $allowedValues, true)) {
-            throw new InvalidArgumentException(
-                sprintf(
-                    "Invalid value '%s' for 'kind', must be one of '%s'",
-                    $kind,
-                    implode("', '", $allowedValues)
-                )
-            );
-        }
         $this->container['kind'] = $kind;
 
         return $this;

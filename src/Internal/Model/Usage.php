@@ -455,16 +455,6 @@ class Usage implements ModelInterface, ArrayAccess, JsonSerializable
         if (is_null($grain)) {
             throw new InvalidArgumentException('non-nullable grain cannot be null');
         }
-        $allowedValues = self::getGrainAllowableValues();
-        if (!in_array($grain, $allowedValues, true)) {
-            throw new InvalidArgumentException(
-                sprintf(
-                    "Invalid value '%s' for 'grain', must be one of '%s'",
-                    $grain,
-                    implode("', '", $allowedValues)
-                )
-            );
-        }
         $this->container['grain'] = $grain;
 
         return $this;
