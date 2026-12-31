@@ -37,8 +37,8 @@ final class IspproxyDetail
         public readonly ?DateTimeImmutable $lastSeen = null,
         /**
          * How sure we are that the address is an ISP proxy: `high` where we're sure, `medium`
-         * where it likely is, and `low` where it may be, on evidence too weak to block it on
-         * alone. A value the API adds later is handed back as served.
+         * where it likely is, and `low` where we're less sure than that. A value the API adds
+         * later is handed back as served.
          */
         public readonly ?string $confidence = null,
     ) {
