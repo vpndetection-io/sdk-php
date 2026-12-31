@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.5.2 - 2026-12-31
+
+### Fixes
+
+- Refuse a base URL whose backslash or tab would send the key to another host ([`3a149cd`](https://github.com/vpndetection-io/sdk-php/commit/3a149cd0202a62bc386d4d6d98fc11b11e32f831))
+- var_dump and print_r of a sign-in show no token, API key, verifier or device code ([`6206211`](https://github.com/vpndetection-io/sdk-php/commit/62062112a48fe4800ae2728682a86e187b81fe5e))
+- Keep a refused certificate's error number and a reset connection's class ([`0c5ad2a`](https://github.com/vpndetection-io/sdk-php/commit/0c5ad2a4cf834900ffee07ffd8d06bb5ebe67cbd))
+- Middleware: ignore an any-of entry that names nothing ([`4189da7`](https://github.com/vpndetection-io/sdk-php/commit/4189da76c97004ec8560e1b5e39a24a6bd122b53))
+- Middleware: refuse a list entry that is no condition when built ([`20ce5c9`](https://github.com/vpndetection-io/sdk-php/commit/20ce5c9aadf4323158cc7862af1e2dc361def310))
+- Middleware: take a null timeout or retry count as the default ([`9ee339c`](https://github.com/vpndetection-io/sdk-php/commit/9ee339ce90ad214ffd67c04a4ff8a9fcb21029b4))
+- Fail one address alone on a batch error the client cannot read ([`4ac1d1e`](https://github.com/vpndetection-io/sdk-php/commit/4ac1d1e1db70aff75d1eec4e8392459c8d9271e9))
+- Read a Retry-After too large for an integer as a spent quota ([`4178f64`](https://github.com/vpndetection-io/sdk-php/commit/4178f644b5342756a479f290327762e07a1e8c09))
+- Middleware: recognize five more crawlers ([`da448f8`](https://github.com/vpndetection-io/sdk-php/commit/da448f8ce680dcb562a885e25efa246e8f58f1d1))
+
 ## 5.5.1 - 2026-12-29
 
 ### Fixes
