@@ -31,4 +31,18 @@ final class TokenResponse
         public readonly ?string $apikey = null,
     ) {
     }
+
+    /**
+     * What `var_dump` and `print_r` show: no token and no API key.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return array_merge(get_object_vars($this), [
+            'accessToken' => '(hidden)',
+            'refreshToken' => $this->refreshToken === null ? null : '(hidden)',
+            'apikey' => $this->apikey === null ? null : '(hidden)',
+        ]);
+    }
 }

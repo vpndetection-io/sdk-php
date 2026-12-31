@@ -15,7 +15,10 @@ use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response;
 use VPNDetection\Client;
+use VPNDetection\DeviceAuthorization;
 use VPNDetection\ErrorKind;
+use VPNDetection\Pkce;
+use VPNDetection\TokenResponse;
 use VPNDetection\VPNDetectionException;
 use VPNDetection\Middleware\Core;
 use VPNDetection\Middleware\Options as MwOptions;
@@ -180,6 +183,25 @@ final class SecretsTest extends TestCase
                 }
             }
         }
+    }
+
+    public function testADumpedSignInShowsNoTokenKeyVerifierOrDeviceCode(): void
+    {
+        $tokens = new TokenResponse('acc3ss-s3', 'Bearer', 3600, 'r3fresh-s3', 'a b', 'key_1', 'ap1key-s3');
+        $pkce = new Pkce('v3rifier-s3', 'the-challenge');
+        $device = new DeviceAuthorization('d3vice-s3', 'ABCD-EFGH', 'https://example.test/device', 600, 5);
+
+        foreach ([$tokens, $pkce, $device] as $value) {
+            foreach (self::dumps($value) as $form => $text) {
+                self::assertStringNotContainsString('-s3', $text, $value::class . " {$form}");
+            }
+        }
+        self::assertStringContainsString('key_1', print_r($tokens, true));
+        self::assertStringContainsString('ABCD-EFGH', print_r($device, true));
+        // The values themselves, and what an app stores with `json_encode`, are as they were.
+        self::assertSame('r3fresh-s3', $tokens->refreshToken);
+        self::assertStringContainsString('r3fresh-s3', (string) json_encode($tokens));
+        self::assertNull((new TokenResponse('a', 'Bearer', 1))->__debugInfo()['refreshToken']);
     }
 
     public function testAConnectionFailuresCauseKeepsItsClassAndCurlsErrorNumber(): void

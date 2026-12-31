@@ -21,4 +21,14 @@ final class Pkce
         public readonly string $method = 'S256',
     ) {
     }
+
+    /**
+     * What `var_dump` and `print_r` show: not the verifier.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return array_merge(get_object_vars($this), ['verifier' => '(hidden)']);
+    }
 }
