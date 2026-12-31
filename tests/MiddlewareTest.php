@@ -153,6 +153,27 @@ final class MiddlewareTest extends TestCase
         self::assertTrue(Condition::matches(['vpn' => ['provider' => [false, 'nordvpn']]], $result));
     }
 
+    /** @return array<string, array{0: array<mixed>}> */
+    public static function entriesThatAreNoCondition(): array
+    {
+        return [
+            'a flag named with no value' => [['isVpn']],
+            'a bare true' => [[true]],
+            'a name beside a condition' => [[['isVpn' => true], 'isTor']],
+            'a true beside a condition' => [[['isTor' => true], true]],
+            'a list in a list' => [[[['isVpn' => true]]]],
+        ];
+    }
+
+    /** @param array<mixed> $condition */
+    #[DataProvider('entriesThatAreNoCondition')]
+    public function testAnEntryOfTheListThatIsNoConditionIsRefusedWhenBuilt(array $condition): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('each entry of a list of block conditions must be a condition');
+        self::core(new MwOptions(blockCondition: $condition));
+    }
+
     /** @return array<string, array{0: array<mixed>, 1: string}> A condition, and the path its refusal names. */
     public static function unusableBounds(): array
     {
