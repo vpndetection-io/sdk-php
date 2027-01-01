@@ -150,6 +150,31 @@ final class ClientTest extends TestCase
         }
     }
 
+    public function testABatchUsesItsOwnRetryCountForTheChunk(): void
+    {
+        $stub = new Stub(['/batch' => ['status' => 503, 'body' => ['error' => 'busy']]]);
+        $client = new Client(new Options(retries: 0, httpClient: $stub->client));
+
+        $answers = $client->lookupBatch(['9.9.9.1'], ['retries' => 1]);
+
+        self::assertSame(['/batch', '/batch'], $stub->calls);
+        self::assertInstanceOf(VPNDetectionException::class, $answers['9.9.9.1']);
+        self::assertSame(503, $answers['9.9.9.1']->status);
+    }
+
+    public function testMyEntitlementUsesItsOwnRetryCount(): void
+    {
+        $path = '/api/v1/entitlement';
+        $stub = new Stub([$path => [
+            ['status' => 503, 'body' => ['error' => 'busy']],
+            Stub::ok(self::ENTITLEMENT_BODY),
+        ]]);
+        $client = new Client(new Options(retries: 0, httpClient: $stub->client));
+
+        self::assertSame(580, $client->myEntitlement(['retries' => 1])->usage->requests);
+        self::assertSame([$path, $path], $stub->calls);
+    }
+
     public function testARateLimitIsRetriedAfterTheDelayTheServerAskedFor(): void
     {
         $stub = new Stub(Stub::lookups([
@@ -768,6 +793,24 @@ final class ClientTest extends TestCase
 
         self::assertCount(3, $stub->calls);
         self::assertCount(3, $store->values);
+    }
+
+    public function testAStoreKeepsTwoBaseUrlsApart(): void
+    {
+        $store = new ArrayStore();
+        $stub = self::addressStub();
+        foreach (['one', 'two', 'one'] as $name) {
+            $client = new Client(new Options(
+                apiKey: 'k',
+                baseUrl: "https://{$name}.example.test",
+                cacheStore: $store,
+                httpClient: $stub->client,
+            ));
+            self::assertSame('9.9.9.1', $client->lookup('9.9.9.1')->ip);
+        }
+        self::assertCount(2, $stub->requests);
+        self::assertSame('one.example.test', $stub->requests[0]->getUri()->getHost());
+        self::assertSame('two.example.test', $stub->requests[1]->getUri()->getHost());
     }
 
     public function testAStoreKeyIsPortableAndHoldsNothingInTheClear(): void

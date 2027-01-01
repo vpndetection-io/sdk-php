@@ -593,6 +593,7 @@ final class OauthTest extends TestCase
         $device = new DeviceAuthorization('mo_dc_x', 'BCDF-GHJK', 'https://app.example.test/device', 900, 1);
         return [
             'metadata' => static fn (Client $c, array $o): mixed => $c->oauth->metadata($o),
+            'register' => static fn (Client $c, array $o): mixed => $c->oauth->register(['http://127.0.0.1/cb'], $o),
             'deviceAuthorization' => static fn (Client $c, array $o): mixed
                 => $c->oauth->deviceAuthorization('vpndetection-cli', $o),
             'exchangeDeviceCode' => static fn (Client $c, array $o): mixed
