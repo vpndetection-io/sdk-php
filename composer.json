@@ -30,7 +30,7 @@
         "source": "https://github.com/vpndetection-io/sdk-php"
     },
     "require": {
-        "php": "^8.2",
+        "php": "^8.3",
         "ext-json": "*",
         "composer-runtime-api": "^2.0",
         "guzzlehttp/guzzle": "^7.19.1 || ^8.8.1",

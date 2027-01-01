@@ -127,7 +127,7 @@ final class Errors
     }
 
     /**
-     * A base URL as a dump shows it. A password pasted unencoded may hold a `/`, `?` or `#`, which
+     * A base URL as `var_dump` shows it. A password pasted unencoded may hold a `/`, `?` or `#`, which
      * leaves its `@` behind the authority: then nothing of the URL is shown.
      */
     public static function shownBase(#[\SensitiveParameter] string $baseUrl): string

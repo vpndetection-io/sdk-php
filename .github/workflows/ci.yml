@@ -19,9 +19,9 @@ jobs:
       matrix:
         # Every version composer.json declares support for, floor first: a floor
         # no leg runs is a claim rather than a fact. The PHPUnit major that
-        # supports 8.2 is not the one that supports 8.6, so a leg is a test
+        # supports 8.3 is not the one that supports 8.6, so a leg is a test
         # toolchain of its own and not merely a different interpreter.
-        php: ['8.2', '8.3', '8.4', '8.5', '8.6']
+        php: ['8.3', '8.4', '8.5', '8.6']
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2

@@ -128,7 +128,7 @@ final class Options implements JsonSerializable
     }
 
     /**
-     * What `json_encode` writes, a log's context included: the same as a dump.
+     * What `json_encode` writes, a log's context included: the same as `var_dump`.
      *
      * @return array<string, mixed>
      */

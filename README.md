@@ -11,7 +11,7 @@ Know in PHP whether the person behind a form or an order hides behind a VPN, a p
 composer require vpndetection/vpndetection
 ```
 
-PHP 8.2 is the oldest it runs on. If Composer settles for a 4.x release, your lock file holds an older Guzzle: `composer require vpndetection/vpndetection -W` moves both.
+PHP 8.3 is the oldest it runs on. If Composer settles for a 4.x release, your lock file holds an older Guzzle: `composer require vpndetection/vpndetection -W` moves both.
 
 Make a key in the [console](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php), which is free and asks for no card, and set it as `VPNDETECTION_API_KEY`. Then find out who is writing to you through your contact form:
 
@@ -170,6 +170,8 @@ echo match (true) {
 
 `timeout` and `retries` go on a single call too, as in `lookup($address, ['timeout' => 5])`, and a misspelled name there throws. Private addresses such as `192.168.1.20` never leave your server: the client answers them with `isBogon` true and the other flags false, and they use no quota. `VPNDetection\Bogon::isBogon($address)` is that test alone.
 
+In Laravel and Symfony, keep `Options` and the objects you get at sign-in out of `dump()` and `dd()`. They can print your API key, the person's tokens and the codes used to sign in.
+
 ## How much of the quota is left
 
 ```php
@@ -199,7 +201,7 @@ Run it from cron once a day. The new file is written beside the old one and take
 
 ## For apps that sign people in
 
-These calls are for an app whose users have VPNDetection accounts themselves. An app of your own never gets to see their key. It gets a token for our [MCP server](https://docs.vpndetection.io/integrations/mcp?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php), which looks addresses up on their quota, while `lookup` takes a key and no token. [Keys and sign-in](https://docs.vpndetection.io/api/auth?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php#oauth-tokens) lists the scopes. The code below starts from `$oauth = (new Client())->oauth`, a client without a key, since none of these calls sends one.
+These calls are for an app whose users have VPNDetection accounts themselves. An app of your own never gets to see their key. It gets a token for our [MCP server](https://docs.vpndetection.io/integrations/mcp?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php), which looks addresses up on their quota, while `lookup` takes a key and no token. [Keys and sign-in](https://docs.vpndetection.io/api/auth?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php#oauth-tokens) lists the scopes. Set `$oauth = $client->oauth` on the client you made above. These calls leave its API key out of the request.
 
 ### Sign in with OAuth (device flow)
 
