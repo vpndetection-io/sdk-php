@@ -138,6 +138,26 @@ final class MiddlewareTest extends TestCase
         }
     }
 
+    public function testFilteringAListKeepsItsConditionsAndTheirAlternatives(): void
+    {
+        $stub = self::serving(['ip' => self::PUBLIC_IP, 'is_vpn' => true, 'is_tor' => false]);
+        $conditions = array_filter([['isTor' => true], null, ['isVpn' => true]]);
+        $result = self::client($stub)->lookup(self::PUBLIC_IP);
+        self::assertSame(['/' . self::PUBLIC_IP], $stub->calls);
+        self::assertTrue(Condition::matches($conditions, $result));
+        self::assertSame([], Condition::missingMembers($conditions, $result));
+        self::assertTrue(Condition::matches(['isVpn' => array_filter([null, true])], $result));
+        self::assertSame([], Condition::missingMembers(['isVpn' => [1 => true]], $result));
+        self::assertFalse(Condition::matches([2 => ['isTor' => true]], $result));
+    }
+
+    public function testFilteringAListCannotHideAConditionThatConstrainsNothing(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('constrains nothing');
+        self::core(new MwOptions(blockCondition: [2 => ['isVpn' => true], 4 => ['isTor' => false]]));
+    }
+
     public function testAnEntryOfAnAnyOfListThatNamesNothingIsIgnored(): void
     {
         $result = self::client(self::serving([
@@ -158,6 +178,7 @@ final class MiddlewareTest extends TestCase
     {
         return [
             'a flag named with no value' => [['isVpn']],
+            'a filtered flag with no value' => [[1 => 'isVpn']],
             'a bare true' => [[true]],
             'a name beside a condition' => [[['isVpn' => true], 'isTor']],
             'a true beside a condition' => [[['isTor' => true], true]],
@@ -1336,6 +1357,24 @@ final class MiddlewareTest extends TestCase
         ))->evaluate(new Req(ip: self::PEER), self::CHROME);
         self::assertSame([null], $agents, 'a browser\'s agent stays off the lookup');
         self::assertTrue($lookup?->blocked);
+    }
+
+    public function testAnotherCrawlerOnTheSameAddressKeepsTheOriginalDeadline(): void
+    {
+        $agents = [];
+        $core = self::core(new MwOptions(client: self::botsAddress($agents), allowBots: true));
+        $peer = new Req(ip: self::PEER);
+        $core->evaluate($peer, self::crawler(1));
+
+        // Move the deadline halfway through the hour so a reset is visible without a sleep.
+        $records = self::remembered($core, null);
+        $address = array_key_first($records);
+        $deadline = $records[$address][0] -= 1800;
+        (new \ReflectionProperty(Core::class, 'agents'))->setValue($core, $records);
+        $core->evaluate($peer, self::crawler(2));
+
+        self::assertSame([self::crawler(1), self::crawler(2)], $agents);
+        self::assertSame($deadline, self::remembered($core, null)[$address][0]);
     }
 
     public function testOneAddressIsLookedUpWithAtMostFourCrawlerAgentsAndNonePassesPastThem(): void

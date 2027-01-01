@@ -104,7 +104,7 @@ final class Condition
                 );
             }
             // A flag named with no value, or a list in a list, cannot be read as a condition.
-            if (!is_array($one) || array_is_list($one)) {
+            if (!is_array($one) || self::isList($one)) {
                 throw new \InvalidArgumentException(
                     "vpndetection: each entry of a list of block conditions must be a condition, "
                     . "such as ['isVpn' => true]"
@@ -141,7 +141,7 @@ final class Condition
             }
             return;
         }
-        $isList = array_is_list($condition);
+        $isList = self::isList($condition);
         foreach ($condition as $member => $want) {
             self::checkBounds($want, $isList ? $path : "{$path}.{$member}");
         }
@@ -167,14 +167,32 @@ final class Condition
     }
 
     /**
+     * array_filter() keeps the original keys. Only a string key can name a field.
+     *
+     * @param array<mixed> $entries
+     */
+    private static function isList(array $entries): bool
+    {
+        if (array_is_list($entries)) {
+            return true;
+        }
+        foreach ($entries as $key => $_) {
+            if (is_string($key)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * @param array<mixed> $condition
      * @return list<array<string, mixed>>
      */
     private static function asList(array $condition): array
     {
-        if ($condition !== [] && array_is_list($condition)) {
+        if ($condition !== [] && self::isList($condition)) {
             /** @var list<array<string, mixed>> */
-            return $condition;
+            return array_values($condition);
         }
         /** @var array<string, mixed> $condition */
         return [$condition];
@@ -198,7 +216,7 @@ final class Condition
                 }
                 continue;
             }
-            if (is_array($want) && !array_is_list($want) && !self::isBound($want)) {
+            if (is_array($want) && !self::isList($want) && !self::isBound($want)) {
                 // A nested condition over a number, a string or a flag, such as a misspelled
                 // `gtee` for `gte`, can never match, so each of its members is reported.
                 $inside = is_scalar($got) ? new \stdClass() : (self::populated($got) ? $got : null);
@@ -268,7 +286,7 @@ final class Condition
             if (self::isBound($want)) {
                 return self::matchesBound($want, $got);
             }
-            if (array_is_list($want)) {
+            if (self::isList($want)) {
                 foreach ($want as $entry) {
                     // One that names nothing is ignored, as a member is: `null` matched an absent member.
                     if (self::constraintCount($entry) === 0) {
