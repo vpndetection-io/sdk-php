@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.6.0 - 2027-01-01
+
+### Features
+
+- Require PHP 8.3 or later ([`7fac212`](https://github.com/vpndetection-io/sdk-php/commit/7fac212cb97e7fd99cff4b3f0ef70e2d67b327bf))
+
+### Fixes
+
+- Keep block rules and their alternatives working after array_filter() ([`aaea4eb`](https://github.com/vpndetection-io/sdk-php/commit/aaea4eb138553d5dee51f77ebffaa36ba1b61e1b))
+- Recognize three more crawlers when you enable allowBots ([`d94678d`](https://github.com/vpndetection-io/sdk-php/commit/d94678d2336cf00c391c26c5ad5cc8519ebe53d1))
+
 ## 5.5.2 - 2026-12-31
 
 ### Fixes
